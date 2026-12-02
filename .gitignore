@@ -1,0 +1,6 @@
+*.lock
+.DS_Store
+*.blend1
+# rendered frame sequences (rebuild with the art/*/build_*.py scripts); stills and GIFs are kept
+art/*/renders/*/
+.claude/settings.local.json

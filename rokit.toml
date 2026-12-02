@@ -1,0 +1,3 @@
+# Tools managed by Rokit (same pins as the other projects)
+[tools]
+asphalt = "jacktabscode/asphalt@2.0.2"

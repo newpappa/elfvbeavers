@@ -1,0 +1,33 @@
+# Asphalt: uploads the Blender beaver (art/beaver/export, built by art/beaver/build_beaver.py)
+# and writes the asset ids to src/shared/AssetLibrary/beaver.luau (-> ReplicatedStorage.Shared.AssetLibrary).
+#
+# Uploads must be owned by whoever owns the experience, or InsertService:LoadAsset fails.
+# The API key comes from ASPHALT_API_KEY (never put it in this file).
+#
+# Run from the repo root after rebuilding the beaver:
+#   /Applications/Blender.app/Contents/MacOS/Blender -b --python art/beaver/build_beaver.py -- export
+#   asphalt sync debug   # writes locally, uploads nothing
+#   asphalt sync
+
+[creator]
+type = "user"
+id = 7794611975   # Jason's Roblox user id
+
+[inputs.beaver]
+path = "art/beaver/export/*"
+output_path = "src/shared/AssetLibrary"
+
+# Christmas tree growth stages (art/tree/build_tree.py -- export)
+[inputs.tree]
+path = "art/tree/export/*"
+output_path = "src/shared/AssetLibrary"
+
+# Train, cars and ring track (art/train/build_train.py -- export)
+[inputs.train]
+path = "art/train/export/*"
+output_path = "src/shared/AssetLibrary"
+
+# Decorations, clubs, beaver lodge, market carts, ground checker (art/props/build_props.py -- export)
+[inputs.props]
+path = "art/props/export/*"
+output_path = "src/shared/AssetLibrary"

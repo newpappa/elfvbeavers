@@ -1,0 +1,174 @@
+-- First-time tutorial: five steps, each with chevrons on the ground pointing
+-- where to go. Plant Tree -> Get Decoration -> Decorate Tree -> Get Club ->
+-- Protect Tree. On the last step a scripted beaver comes for the new player's
+-- tree and, once they're close enough to watch, fells it. That's the lesson.
+--
+-- State lives in player attributes the client reads:
+--   TutorialStep (0 = off, 1..5), TutorialText, TutorialTarget (Vector3)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Plots = require(script.Parent.Plots)
+local Shops = require(script.Parent.Shops)
+local Beavers = require(script.Parent.Beavers)
+local Events = require(script.Parent.Events)
+
+local Tutorial = {}
+
+local STEPS = {
+	{ key = "Planted", text = "Plant Tree" },
+	{ key = "GotDecoration", text = "Get Decoration" },
+	{ key = "Decorated", text = "Decorate Tree" },
+	{ key = "GotClub", text = "Get Club" },
+	{ key = "TreeStolen", text = "Protect Tree" }, -- ends when the beaver gets it: then the chase
+}
+
+local scriptedBeaver: { [Player]: Model } = {}
+
+local store
+pcall(function()
+	store = DataStoreService:GetDataStore("TutorialDone_v1")
+end)
+
+local function myPlot(player: Player): Model?
+	for _, plot in Plots.all() do
+		if plot:GetAttribute("Owner") == player.Name then
+			return plot
+		end
+	end
+	return nil
+end
+
+local function nearestOpenPlot(player: Player): Model?
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local best, bestDist = nil, math.huge
+	for _, plot in Plots.all() do
+		if plot:GetAttribute("Owner") == "" then
+			local d = root and (Plots.center(plot) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude or 0
+			if d < bestDist then
+				best, bestDist = plot, d
+			end
+		end
+	end
+	return best
+end
+
+local function target(player: Player, step: number): Vector3?
+	if step == 1 then
+		local plot = Plots.reservedFor(player) or nearestOpenPlot(player)
+		return plot and Plots.center(plot)
+	elseif step == 2 or step == 4 then
+		-- the cart nearest your tree, both times (each cart sells everything)
+		local plot = myPlot(player) or Plots.reservedFor(player)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local from = if plot then Plots.center(plot) elseif root then root.Position else Vector3.zero
+		return Shops.frontOf(Shops.nearestCart(from))
+	elseif step == 3 then
+		local plot = myPlot(player)
+		return plot and Plots.center(plot)
+	elseif step == 5 then
+		local beaver = scriptedBeaver[player]
+		if beaver and beaver.Parent then
+			return beaver:GetPivot().Position
+		end
+		local plot = myPlot(player)
+		return plot and Plots.center(plot)
+	end
+	return nil
+end
+
+local function finish(player: Player)
+	player:SetAttribute("TutorialStep", 0)
+	player:SetAttribute("TutorialText", nil)
+	player:SetAttribute("TutorialTarget", nil)
+	scriptedBeaver[player] = nil
+	for _, plot in Plots.all() do
+		if plot:GetAttribute("Owner") == player.Name then
+			plot:SetAttribute("Tutorial", nil)
+		end
+	end
+	if store then
+		task.spawn(pcall, function()
+			store:SetAsync(tostring(player.UserId), true)
+		end)
+	end
+end
+
+local function setStep(player: Player, step: number)
+	if step > #STEPS then
+		finish(player)
+		return
+	end
+	player:SetAttribute("TutorialStep", step)
+	player:SetAttribute("TutorialText", `{step}/{#STEPS}  {STEPS[step].text}`)
+	if step == 5 then
+		local plot = myPlot(player)
+		if plot then
+			scriptedBeaver[player] = Beavers.sendTo(plot, player)
+		else
+			-- no tree to protect any more (picked it up?): skip to the end
+			finish(player)
+		end
+	end
+end
+
+local function needsTutorial(player: Player): boolean
+	if RunService:IsStudio() and Config.TutorialInStudio then
+		return true
+	end
+	if not store then
+		return true
+	end
+	local ok, done = pcall(function()
+		return store:GetAsync(tostring(player.UserId))
+	end)
+	return not (ok and done)
+end
+
+function Tutorial.startFor(player: Player)
+	task.spawn(function()
+		if needsTutorial(player) and player.Parent then
+			setStep(player, 1)
+		end
+	end)
+end
+
+function Tutorial.start()
+	Events.on(function(player, key)
+		local step = player:GetAttribute("TutorialStep") or 0
+		if step > 0 and STEPS[step].key == key then
+			setStep(player, step + 1)
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		scriptedBeaver[player] = nil
+	end)
+
+	-- keep the chevrons pointing at the right place (plots fill up, beavers move)
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc < 0.15 then
+			return
+		end
+		acc = 0
+		for _, player in Players:GetPlayers() do
+			local step = player:GetAttribute("TutorialStep") or 0
+			if step == 5 and not player:GetAttribute("Chasing") then
+				-- the lesson beaver is gone (chopped tree, shattered...) or the tree is: don't strand them
+				local beaver = scriptedBeaver[player]
+				if not myPlot(player) or (beaver ~= nil and beaver.Parent == nil) then
+					finish(player)
+					continue
+				end
+			end
+			if step > 0 then
+				player:SetAttribute("TutorialTarget", target(player, step))
+			end
+		end
+	end)
+end
+
+return Tutorial

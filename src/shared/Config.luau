@@ -168,6 +168,6 @@ return {
 
 	-- First-time tutorial
 	TutorialInStudio = true, -- always run the tutorial in Studio playtests
-	TutorialBeaverChewSeconds = 3, -- the scripted beaver fells the tutorial tree in about this long
+	TutorialBeaverChewFactor = 0.35, -- the tutorial beaver chews at this share of normal speed (~8 s for a new tree)
 	TutorialWatchDistance = 35, -- it waits until the new player is this close before chewing
 }

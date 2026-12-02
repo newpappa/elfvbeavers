@@ -1,7 +1,8 @@
 -- First-time tutorial: five steps, each with chevrons on the ground pointing
 -- where to go. Plant Tree -> Get Decoration -> Decorate Tree -> Get Club ->
--- Protect Tree. On the last step a scripted beaver comes for the new player's
--- tree and, once they're close enough to watch, fells it. That's the lesson.
+-- Protect Tree. On the last step one beaver comes for the new player's tree and,
+-- once they're close enough to watch, starts chewing like any other beaver. Beat it
+-- and the tutorial ends with a cheer; if it fells the tree and it ends in the chase.
 --
 -- State lives in player attributes the client reads:
 --   TutorialStep (0 = off, 1..5), TutorialText, TutorialTarget (Vector3)
@@ -13,6 +14,7 @@ local Plots = require(script.Parent.Plots)
 local Shops = require(script.Parent.Shops)
 local Beavers = require(script.Parent.Beavers)
 local Events = require(script.Parent.Events)
+local Remotes = require(script.Parent.Remotes)
 
 local Tutorial = {}
 
@@ -160,6 +162,9 @@ function Tutorial.start()
 				-- the lesson beaver is gone (chopped tree, shattered...) or the tree is: don't strand them
 				local beaver = scriptedBeaver[player]
 				if not myPlot(player) or (beaver ~= nil and beaver.Parent == nil) then
+					if myPlot(player) then
+						Remotes.Banner:FireClient(player, "You saved your tree!", "Beavers keep coming: keep your club handy")
+					end
 					finish(player)
 					continue
 				end

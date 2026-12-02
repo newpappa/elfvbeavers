@@ -206,8 +206,7 @@ local function spawnFor(plot: Model, scripted: { plot: Model, player: Player }?)
 	b.target = plot
 	if scripted then
 		b.scripted = scripted
-		b.lane = 0
-		b.hp = math.huge -- the tutorial beaver always gets its tree
+		b.lane = 0 -- (an ordinary beaver otherwise: it can be bonked, frozen and blown up)
 	end
 	Fx.poof(at + Vector3.new(0, 1, 0), Color3.fromRGB(140, 110, 80))
 	return b
@@ -319,7 +318,7 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 			local dist = d.Magnitude
 			if dist < range and (dist < 3 or d.Unit:Dot(flatLook) > 0) then
 				count += 1
-				if now < b.frozenUntil and not b.scripted then
+				if now < b.frozenUntil then
 					-- frozen solid: one bonk shatters it
 					Fx.pop(b.model.PrimaryPart :: BasePart, "SHATTER!", ICE)
 					Fx.poof(b.pos + Vector3.new(0, 1, 0), ICE)
@@ -339,7 +338,7 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 				b.vel = push * club.knockback * 2.5
 				b.vy = 28
 				b.stunnedUntil = now + Config.ClubStun
-				Fx.pop(b.model.PrimaryPart :: BasePart, if b.hp <= 0 then "KO!" elseif b.scripted then "TOO HUNGRY!" else "BONK!")
+				Fx.pop(b.model.PrimaryPart :: BasePart, if b.hp <= 0 then "KO!" else "BONK!")
 				if b.hp <= 0 then
 					knockOut(b, hitter)
 				elseif b.dragging then
@@ -362,7 +361,7 @@ function Beavers.freeze(hitter: any, origin: Vector3, look: Vector3, wand: any):
 	local now = os.clock()
 	local best, bestDist = nil, wand.range
 	for _, b in beavers do
-		if b.state ~= "dead" and b.state ~= "flying" and not b.scripted and now >= b.frozenUntil then
+		if b.state ~= "dead" and b.state ~= "flying" and now >= b.frozenUntil then
 			local d = b.pos - flat(origin)
 			local dist = d.Magnitude
 			if dist < bestDist and (dist < 4 or d.Unit:Dot(flatLook) > 0.85) then
@@ -391,7 +390,7 @@ end
 function Beavers.blast(hitter: any, pos: Vector3, radius: number): number
 	local count = 0
 	for _, b in table.clone(beavers) do
-		if b.state ~= "dead" and b.state ~= "flying" and not b.scripted then
+		if b.state ~= "dead" and b.state ~= "flying" then
 			local d = b.pos - flat(pos)
 			if d.Magnitude < radius then
 				count += 1
@@ -706,10 +705,10 @@ local function step(b: Beaver, dt: number, now: number)
 			else
 				local rate = Config.BeaverChewPerSecond
 				if b.scripted then
-					-- the tutorial beaver waits for its audience, then eats fast
+					-- the tutorial beaver waits for its audience, then chews like any other
 					local root = b.scripted.player.Character and b.scripted.player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 					local watching = root and (flat(root.Position) - goal).Magnitude < Config.TutorialWatchDistance
-					rate = watching and (tree:GetAttribute("MaxHealth") or 10) / Config.TutorialBeaverChewSeconds or 0
+					rate = if watching then rate * Config.TutorialBeaverChewFactor else 0
 				end
 				local hp = (tree:GetAttribute("Health") or 0) - rate * dt
 				tree:SetAttribute("Health", hp)

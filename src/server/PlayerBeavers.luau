@@ -24,7 +24,7 @@ local Events = require(script.Parent.Events)
 local PlayerBeavers = {}
 
 -- member: Config.BeaverFamily entry; bonked: hit while its tree was still tipping over (it lets go)
-type State = { hp: number, dragging: Model?, falling: boolean, bonked: boolean?, member: any }
+type State = { hp: number, dragging: Model?, falling: boolean, bonked: boolean?, member: any, deliveredAt: number? }
 local states: { [Player]: State } = {}
 
 
@@ -482,6 +482,15 @@ function PlayerBeavers.start()
 
 	RunService.Heartbeat:Connect(function(dt)
 		for player, st in states do
+			-- what the beaver is up to, for its music: Hunt (heading for a tree), Drag (felling
+			-- or dragging one), Home (just got one into the lodge)
+			local phase = if st.dragging or st.falling
+				then "Drag"
+				elseif os.clock() - (st.deliveredAt or -math.huge) < Config.BeaverHomeMusic then "Home"
+				else "Hunt"
+			if player:GetAttribute("BeaverPhase") ~= phase then
+				player:SetAttribute("BeaverPhase", phase)
+			end
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -508,6 +517,7 @@ function PlayerBeavers.start()
 					st.dragging = nil
 					Fx.poof(tree:GetPivot().Position, Color3.fromRGB(120, 160, 120))
 					Plots.treeDelivered(tree)
+					st.deliveredAt = os.clock()
 					humanoid.WalkSpeed = st.member.Speed
 					Coins.add(player, Config.TreeDeliveredCoins)
 					Events.fire(player, "TreeDelivered")

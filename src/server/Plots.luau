@@ -416,6 +416,10 @@ local function placeTree(tree: Model, plot: Model, ownerName: string, labelText:
 	updateHealthBar(tree)
 	plot:SetAttribute("Owner", ownerName)
 	plot:SetAttribute("HasTree", true)
+	local planter = Players:FindFirstChild(ownerName)
+	if planter then
+		planter:SetAttribute("Recovering", nil) -- (the client music: back in the ground)
+	end
 	plot:SetAttribute("LabelName", labelText)
 	label(plot).Text = `{labelText} · {Plots.treeFeet(tree)} ft`
 end
@@ -675,19 +679,21 @@ function Plots.addToInventory(player: Player, id: string, n: number?)
 end
 
 -- Takes every decoration off a tree and into its owner's inventory.
-local function stripDecorations(player: Player?, tree: Model): number
+-- (returns how many, and their ids)
+local function stripDecorations(player: Player?, tree: Model): (number, { string })
 	local folder = tree:FindFirstChild("Decorations")
-	local n = 0
+	local ids = {}
 	if folder then
 		for _, item in folder:GetChildren() do
+			local id = item:GetAttribute("DecorationId") or item.Name
 			if player then
-				Plots.addToInventory(player, item:GetAttribute("DecorationId") or item.Name)
+				Plots.addToInventory(player, id)
 			end
 			item:Destroy()
-			n += 1
+			table.insert(ids, id)
 		end
 	end
-	return n
+	return #ids, ids
 end
 
 -- "Decorate all": hang the whole inventory on your planted tree.
@@ -959,6 +965,7 @@ function Plots.pickUpTree(player: Player, tree: Model)
 	tree:SetAttribute("Health", math.max(1, math.floor((tree:GetAttribute("MaxHealth") or 1) * Config.RecoveredHealth)))
 	playerTree[player] = tree
 	player:SetAttribute("Chasing", false)
+	player:SetAttribute("Recovering", true) -- carrying your own tree home (not a new sapling)
 	holdTree(player, tree)
 	Remotes.Chase:FireClient(player, "picked", info.plot)
 	Events.fire(player, "TreeRecovered")
@@ -974,12 +981,19 @@ function Plots.treeDelivered(tree: Model): number
 	if info then
 		info.plot:SetAttribute("Stolen", nil)
 		local owner = info.player
-		stripDecorations(if owner and owner.Parent then owner else nil, tree)
+		local _, saved = stripDecorations(if owner and owner.Parent then owner else nil, tree)
 		if owner and owner.Parent then
 			owner:SetAttribute("Chasing", false)
+			owner:SetAttribute("Recovering", nil)
 			owner:SetAttribute("AwaitingChoice", true) -- plot stays held for them while they choose
+			local coins = math.max(Config.TreeLostCoinsMin, feet * Config.TreeLostCoinsPerFoot)
 			Remotes.Chase:FireClient(owner, "lost", nil)
-			Remotes.TreeEaten:FireClient(owner, owner:GetAttribute("InvTotal") or 0)
+			Remotes.TreeEaten:FireClient(owner, { saved = saved, coins = coins })
+			task.delay(0.9, function() -- after the sad sting: the consolation coin shower
+				if owner.Parent then
+					Coins.add(owner, coins)
+				end
+			end)
 			Events.fire(owner, "TreeLost", info.plot)
 		else
 			info.plot:SetAttribute("ReservedFor", nil) -- NPC (it replants there) or a player who left

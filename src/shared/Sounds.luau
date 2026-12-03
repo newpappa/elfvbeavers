@@ -34,6 +34,9 @@ Sounds.ids = {
 	Music_Lobby = "rbxassetid://86890412112947",
 	-- uploaded from this repo (art/audio/export)
 	Music_Gameplay = uploaded["Music_Gameplay.wav"],
+	Music_Beaver1 = uploaded["Music_Beaver1.wav"], -- Puff Puff's Oil Spill soundtrack, phases 1-3
+	Music_Beaver2 = uploaded["Music_Beaver2.wav"],
+	Music_Beaver3 = uploaded["Music_Beaver3.wav"],
 	Explosion1 = uploaded["Sfx_Explosion1.mp3"],
 	Explosion2 = uploaded["Sfx_Explosion2.mp3"],
 	Explosion3 = uploaded["Sfx_Explosion3.mp3"],

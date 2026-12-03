@@ -57,6 +57,10 @@ return {
 	FellBaseCoins = 10,
 	FellCoinsPerFoot = 1,
 	TreeDeliveredCoins = 10, -- small extra for getting it all the way home
+	-- a beaver got your tree into the lodge: a consolation shower of TreeLostCoinsPerFoot per foot (at least TreeLostCoinsMin)
+	TreeLostCoinsPerFoot = 2,
+	TreeLostCoinsMin = 10,
+	BeaverHomeMusic = 13, -- seconds of the "made it home" beaver music after delivering a tree
 	BabyLaunchPrice = 50, -- beaver ability: throw a baby beaver at any tree
 	BabyLaunchCooldown = 4,
 	BabyLaunchRange = 120, -- studs from the beaver player to the landing point

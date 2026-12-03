@@ -1,9 +1,13 @@
 --!strict
--- Background music that follows the round (ReplicatedStorage "RoundState" / "RoundEndsAt"):
---   no round yet  -> Lobby
---   Playing       -> Gameplay loop, then Heat for the last HEAT_AT seconds
---   Ended / Intermission -> RoundOver loop through the break
+-- Background music. Your own situation comes first, then the round:
+--   beaver           -> Beaver1 heading for a tree, Beaver2 felling / dragging one, Beaver3 for a
+--                       loop after getting one into the lodge (server "BeaverPhase" attribute)
+--   elf with no tree -> Lobby (the intro), from losing it to the lodge or selling it to the King
+--                       until you replant; also before your first tree
+--   elf with a tree  -> Gameplay loop, Heat for the last HEAT_AT seconds of a round, RoundOver
+--                       through the break (ReplicatedStorage "RoundState" / "RoundEndsAt")
 -- Tracks crossfade on the Music bus (turn it down with the admin mixer, L).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -15,7 +19,8 @@ local Music = {}
 
 local HEAT_AT = 20 -- seconds left in a round when the music turns urgent
 local FADE = 1.2
-local VOLUME = { Music_Lobby = 0.5, Music_Gameplay = 0.5, Music_Heat = 0.5, Music_RoundOver = 0.5 } :: { [string]: number }
+local VOLUME = {} :: { [string]: number } -- per-track trims (default 0.5)
+local BEAVER = { Hunt = "Music_Beaver1", Drag = "Music_Beaver2", Home = "Music_Beaver3" }
 
 local tracks: { [string]: Sound } = {}
 local current: string? = nil
@@ -65,7 +70,34 @@ local function switch(name: string)
 	end
 end
 
+-- an elf "has a tree" while it's planted, while carrying it (chopped log, or got back from a
+-- thief: "Recovering") and while chasing the beaver that took it; it's gone once it reaches the
+-- lodge. A new sapling in your hands doesn't count: the music changes when it's in the ground.
+local function hasTree(player: Player): boolean
+	local holding = player:GetAttribute("Holding")
+	if holding == "Log"
+		or (holding == "Tree" and player:GetAttribute("Recovering") == true)
+		or player:GetAttribute("Chasing") == true
+	then
+		return true
+	end
+	local plots = workspace:FindFirstChild("GrayBox") and workspace.GrayBox:FindFirstChild("Plots")
+	for _, plot in plots and plots:GetChildren() or {} do
+		if plot:GetAttribute("Owner") == player.Name and plot:GetAttribute("HasTree") == true then
+			return true
+		end
+	end
+	return false
+end
+
 local function want(): string
+	local player = Players.LocalPlayer
+	if player:GetAttribute("Role") == "Beaver" then
+		return BEAVER[player:GetAttribute("BeaverPhase") or "Hunt"] or BEAVER.Hunt
+	end
+	if not hasTree(player) then
+		return "Music_Lobby"
+	end
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	if state == "Playing" then
 		local endsAt = ReplicatedStorage:GetAttribute("RoundEndsAt") or 0

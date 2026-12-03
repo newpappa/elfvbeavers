@@ -498,12 +498,93 @@ local beaverBtn = Parts.button(eaten.inner, {
 	Position = UDim2.new(0.5, 30, 1, -84), -- clear of the beaver picture that hangs off its left end
 }, { tone = "wood", text = "Play as beaver", icon = Theme.item("Beaver") })
 
-Remotes.TreeEaten.OnClientEvent:Connect(function(saved)
-	popupTitle.Text = if typeof(saved) == "number" and saved > 0
-		then `Your tree reached the lodge! ({saved} decoration{saved == 1 and "" or "s"} saved)`
+-- The lodge got your tree: a sad sting, the consolation coins shower into the counter (the
+-- server pays them a moment later), your decorations fly into the bag, and then the
+-- elf-or-beaver choice pops up in a puff of snowflakes. (The intro music is on by now: you have
+-- no tree, see Music.luau.)
+local function flakeBurst(center: Vector2)
+	for i = 1, 14 do
+		local a = math.rad(i * (360 / 14) + math.random(-12, 12))
+		local f = Parts.new("ImageLabel", {
+			BackgroundTransparency = 1,
+			Image = Theme.image("Sparkle"),
+			ImageColor3 = if i % 2 == 0 then Theme.White else Theme.Ice,
+			Size = UDim2.fromOffset(30, 30),
+			Position = UDim2.fromOffset(center.X, center.Y),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			ZIndex = 19,
+		}, gui)
+		local d = math.random(220, 380)
+		Parts.tween(f, 1.1, {
+			Position = UDim2.fromOffset(center.X + math.cos(a) * d, center.Y + math.sin(a) * d * 0.6),
+			Size = UDim2.fromOffset(10, 10),
+			Rotation = 200,
+			ImageTransparency = 1,
+		}, Enum.EasingStyle.Quint)
+		task.delay(1.15, function()
+			f:Destroy()
+		end)
+	end
+end
+
+local eatenToken = 0
+Remotes.TreeEaten.OnClientEvent:Connect(function(data)
+	local saved: { string } = if typeof(data) == "table" and typeof(data.saved) == "table" then data.saved else {}
+	local n = #saved
+	popupTitle.Text = if n > 0
+		then `Your tree reached the lodge! ({n} decoration{n == 1 and "" or "s"} saved)`
 		else "Your tree reached the lodge!"
-	popup.Visible = true
-	Parts.popIn(eaten.scale, Parts.deviceScale(), "EatenByShark")
+	eatenToken += 1
+	local token = eatenToken
+	Parts.play("EatenByShark")
+
+	-- decorations: pop up mid-screen, then swoop into the bag one after another
+	local bagBtn = gui:FindFirstChild("BagButton", true) :: GuiObject?
+	local shown = math.min(n, 14)
+	if bagBtn and shown > 0 then
+		local target = bagBtn.AbsolutePosition + bagBtn.AbsoluteSize / 2
+		local bagScale = bagBtn:FindFirstChildOfClass("UIScale")
+		for i = 1, shown do
+			task.delay(1.2 + i * 0.09, function()
+				local icon = Parts.new("ImageLabel", {
+					BackgroundTransparency = 1,
+					Image = Theme.item(saved[i]),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Size = UDim2.fromOffset(0, 0),
+					Position = UDim2.new(0.5, math.random(-200, 200), 0.38, math.random(-70, 70)),
+					Rotation = math.random(-40, 40),
+					ZIndex = 36,
+				}, gui)
+				Parts.tween(icon, 0.22, { Size = UDim2.fromOffset(64, 64) }, Enum.EasingStyle.Back)
+				task.delay(0.3, function()
+					local tw = Parts.tween(icon, 0.5, {
+						Position = UDim2.fromOffset(target.X, target.Y),
+						Size = UDim2.fromOffset(30, 30),
+						Rotation = 0,
+					}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+					tw.Completed:Connect(function()
+						icon:Destroy()
+						Parts.play("Hover", 1.1 + i * 0.04, 0.4)
+						if bagScale then
+							bagScale.Scale = 1.2
+							Parts.tween(bagScale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+						end
+					end)
+				end)
+			end)
+		end
+	end
+
+	task.delay(1.6 + shown * 0.09 + (if shown > 0 then 0.6 else 0), function()
+		if token ~= eatenToken then
+			return
+		end
+		popup.Visible = true
+		Parts.popIn(eaten.scale, Parts.deviceScale(), "Open")
+		task.defer(function()
+			flakeBurst(popup.AbsolutePosition + popup.AbsoluteSize / 2)
+		end)
+	end)
 end)
 newTreeBtn:onClick(function()
 	popup.Visible = false

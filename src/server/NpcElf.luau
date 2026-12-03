@@ -14,8 +14,124 @@ local NpcElf = {}
 local GUARD_RADIUS = Config.NpcGuardRadius
 local SWING_RANGE = 6
 
+-- Hair (catalog HairAccessory ids), one per elf in turn.
+local HAIRS = { 62234425, 376524487, 4735347390, 6026462825 }
+
+-- Roblox's default R15 animations, used if the rig's Animate script lacks one.
+local DEFAULT_ANIMS = {
+	idle = "rbxassetid://507766388",
+	walk = "rbxassetid://913402848",
+	run = "rbxassetid://913376220",
+	jump = "rbxassetid://507765000",
+	fall = "rbxassetid://507767968",
+	climb = "rbxassetid://507765644",
+	toolnone = "rbxassetid://507768375",
+}
+local WALK_ANIM_SPEED = 6.4 -- studs/s the walk cycle is authored at
+local RUN_ANIM_SPEED = 16 -- studs/s the run cycle is authored at
+
+-- The rig's Animate is a LocalScript, which never runs inside a server NPC,
+-- so the elves used to glide. Play the same animations from the server instead
+-- (tracks on a server Animator replicate to every client).
+local function animate(npc: Model, humanoid: Humanoid)
+	local ids = table.clone(DEFAULT_ANIMS)
+	local animateScript = npc:FindFirstChild("Animate")
+	if animateScript then
+		for name in ids do
+			local folder = animateScript:FindFirstChild(name)
+			local anim = folder and folder:FindFirstChildOfClass("Animation")
+			if anim and anim.AnimationId ~= "" then
+				ids[name] = anim.AnimationId
+			end
+		end
+		animateScript:Destroy()
+	end
+
+	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
+	animator.Parent = humanoid
+	local tracks: { [string]: AnimationTrack } = {}
+	for name, id in ids do
+		local anim = Instance.new("Animation")
+		anim.AnimationId = id
+		local ok, track = pcall(animator.LoadAnimation, animator, anim)
+		if ok and track then
+			track.Priority = if name == "toolnone" then Enum.AnimationPriority.Idle else Enum.AnimationPriority.Core
+			track.Looped = name ~= "jump"
+			tracks[name] = track
+		end
+	end
+
+	local current: string? = nil
+	local function play(name: string, fade: number?)
+		if current == name then
+			return
+		end
+		if current and tracks[current] then
+			tracks[current]:Stop(fade or 0.2)
+		end
+		current = name
+		if tracks[name] then
+			tracks[name]:Play(fade or 0.2)
+		end
+	end
+
+	-- Poll rather than trust Running/StateChanged ordering: pick the clip from
+	-- the humanoid's state and how fast the root is actually moving.
+	local root = npc:WaitForChild("HumanoidRootPart") :: BasePart
+	task.spawn(function()
+		while npc.Parent and humanoid.Health > 0 do
+			local state = humanoid:GetState()
+			if state == Enum.HumanoidStateType.Jumping then
+				play("jump", 0.1)
+			elseif state == Enum.HumanoidStateType.Freefall then
+				play("fall", 0.2)
+			elseif state == Enum.HumanoidStateType.Climbing then
+				play("climb", 0.1)
+			else
+				local v = root.AssemblyLinearVelocity
+				local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+				if speed < 1 then
+					play("idle")
+				elseif speed < 10 then
+					play("walk")
+					if tracks.walk then
+						tracks.walk:AdjustSpeed(speed / WALK_ANIM_SPEED)
+					end
+				else
+					play("run")
+					if tracks.run then
+						tracks.run:AdjustSpeed(speed / RUN_ANIM_SPEED)
+					end
+				end
+			end
+			task.wait(0.1)
+		end
+	end)
+
+	-- Holding a tool: the arm-out pose layered over the legs, like players.
+	local function syncTool()
+		local holding = npc:FindFirstChildOfClass("Tool") ~= nil
+		local t = tracks.toolnone
+		if t then
+			if holding and not t.IsPlaying then
+				t:Play(0.1)
+			elseif not holding and t.IsPlaying then
+				t:Stop(0.1)
+			end
+		end
+	end
+	npc.ChildAdded:Connect(syncTool)
+	npc.ChildRemoved:Connect(syncTool)
+	play("idle", 0)
+	syncTool()
+end
+
+local elfCount = 0
+
 local function makeNpc(name: string): Model?
+	elfCount += 1
 	local desc = Instance.new("HumanoidDescription")
+	desc.HairAccessory = tostring(HAIRS[(elfCount - 1) % #HAIRS + 1])
 	desc.HeadColor = Color3.fromRGB(255, 205, 160)
 	desc.LeftArmColor = Color3.fromRGB(255, 205, 160)
 	desc.RightArmColor = Color3.fromRGB(255, 205, 160)
@@ -56,6 +172,7 @@ local function run(name: string, spawnAt: Vector3)
 	local humanoid = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = npc:WaitForChild("HumanoidRootPart") :: BasePart
 	root:SetNetworkOwner(nil)
+	animate(npc, humanoid)
 
 	local clubDef = Weapons.def("Club")
 	local club = Weapons.makeClub(clubDef)

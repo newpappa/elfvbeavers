@@ -381,7 +381,7 @@ end)
 
 -- hints are written for keyboards ("press E"); phones and tablets get "tap" instead
 local function forDevice(text: string): string
-	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	if Parts.usingTouch() then
 		text = string.gsub(text, "press E at ", "tap ")
 		text = string.gsub(text, "Press E on ", "Tap ")
 		text = string.gsub(text, "press E", "tap")
@@ -512,10 +512,14 @@ local _, hintBody = Parts.box(beaverBar, {
 	Position = UDim2.new(0.5, 0, 0, 0),
 	AnchorPoint = Vector2.new(0.5, 0),
 }, { kind = "night", radius = 18 })
-local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local CHEW_HINT = if touchOnly then "Tap next to a tree to chew it" else "Click next to a tree to chew it"
-local AIM_HINT = if touchOnly then "Tap where to throw the baby beaver" else "Click where to throw the baby beaver"
-local beaverHint = label(hintBody, { Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 6), Text = CHEW_HINT }, { stroke = Theme.Night, max = 3 })
+local function beaverHintText(aiming: boolean): string
+	local verb = if Parts.usingTouch() then "Tap" else "Click"
+	return if aiming then `{verb} where to throw the baby beaver` else `{verb} next to a tree to chew it`
+end
+local beaverHint = label(hintBody, { Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 6), Text = beaverHintText(false) }, { stroke = Theme.Night, max = 3 })
+Parts.onInputChanged(function()
+	beaverHint.Text = beaverHintText(aimingLaunch)
+end)
 local elfBtn = Parts.button(beaverBar, {
 	Name = "BecomeElf",
 	Size = UDim2.fromOffset(236, 64),
@@ -544,8 +548,8 @@ local crosshair = Parts.new("ImageLabel", {
 
 local function setAiming(on: boolean)
 	aimingLaunch = on
-	crosshair.Visible = on and not touchOnly -- no hover on touch: the tap itself is the aim
-	beaverHint.Text = if on then AIM_HINT else CHEW_HINT
+	crosshair.Visible = on and not Parts.usingTouch() -- no hover on touch: the tap itself is the aim
+	beaverHint.Text = beaverHintText(on)
 	launchBtn:setText(if on then "Cancel" else "Launch baby")
 	launchBtn:setTone(if on then "red" else "wood")
 	launchPrice.Visible = not on
@@ -809,7 +813,7 @@ local function fitShop(): number
 	local bottom = if screen.Y < 500 then 12 else 28
 	-- short landscape screens (phones): one wide row instead of two, so the cards and their
 	-- buttons come out bigger
-	local perRow = if screen.Y < 500 then 5 else PER_ROW
+	local perRow = 5
 	local rows = math.max(1, math.ceil(shopItemCount() / perRow))
 	local w = perRow * CARD_W + (perRow - 1) * CARD_GAP + (SHOP_W - (PER_ROW * CARD_W + (PER_ROW - 1) * CARD_GAP))
 	local h = rows * CARD_H + (rows - 1) * (CARD_GAP + 4) + (SHOP_H - (2 * CARD_H + CARD_GAP + 4))
@@ -1360,14 +1364,17 @@ do
 		ZIndex = 8,
 	}, { title = "Your bag", icon = Theme.image("Sack"), ribbon = "Green", top = 56, ribbonWidth = 290 })
 	local panel = bag.holder
-	label(bag.inner, {
+	local bagHint = label(bag.inner, {
 		Name = "Hint",
 		Size = UDim2.new(1, -28, 0, 22),
 		Position = UDim2.fromOffset(14, 10),
-		Text = forDevice("Pick one to hold it, then press E at your tree"),
+		Text = "",
 		TextColor3 = Theme.Soft,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, { noStroke = true })
+	Parts.onInputChanged(function()
+		bagHint.Text = forDevice("Pick one to hold it, then press E at your tree")
+	end)
 
 	local grid = Instance.new("Frame")
 	grid.BackgroundTransparency = 1
@@ -1419,6 +1426,10 @@ do
 	hangAll:onClick(function()
 		Remotes.DecorateAll:FireServer()
 		panel.Visible = false
+	end)
+
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		Parts.setModal("bag", panel.Visible)
 	end)
 
 	local function toggleBag()

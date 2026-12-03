@@ -696,6 +696,29 @@ function Parts.badge(parent: Instance, props: { [string]: any }?): TextLabel
 end
 
 -- a keyboard hint ("B"), hidden on touch-only devices
+-- Is the player on touch right now? Uses PreferredInput, which follows what they're actually
+-- using (an iPad with a keyboard attached counts as keyboard; detach it and it flips back).
+function Parts.usingTouch(): boolean
+	local ok, pref = pcall(function()
+		return (UserInputService :: any).PreferredInput
+	end)
+	if ok and pref then
+		return pref == (Enum :: any).PreferredInput.Touch
+	end
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- Call fn now and whenever the player's input method changes.
+function Parts.onInputChanged(fn: () -> ())
+	local ok = pcall(function()
+		UserInputService:GetPropertyChangedSignal("PreferredInput" :: any):Connect(fn)
+	end)
+	if not ok then
+		UserInputService.LastInputTypeChanged:Connect(fn)
+	end
+	fn()
+end
+
 function Parts.keyHint(parent: Instance, key: string, props: { [string]: any }?): Frame
 	local holder, body = Parts.box(parent, {
 		Name = "Key",
@@ -710,11 +733,9 @@ function Parts.keyHint(parent: Instance, key: string, props: { [string]: any }?)
 			(holder :: any)[k] = v
 		end
 	end
-	local function show()
-		holder.Visible = UserInputService.KeyboardEnabled
-	end
-	UserInputService.LastInputTypeChanged:Connect(show)
-	show()
+	Parts.onInputChanged(function()
+		holder.Visible = not Parts.usingTouch() and UserInputService.KeyboardEnabled
+	end)
 	return holder
 end
 
@@ -800,6 +821,16 @@ function Parts.bindScale(scale: UIScale, mult: number?)
 end
 
 -- full-screen night tint behind menus
+-- While a window (shop, bag) is open, hide Roblox's thumbstick and jump button: on tablets
+-- they sit over the window's corners and would swallow taps on its buttons.
+local openModals: { [string]: boolean } = {}
+function Parts.setModal(key: string, open: boolean)
+	openModals[key] = if open then true else nil
+	pcall(function()
+		game:GetService("GuiService").TouchControlsEnabled = next(openModals) == nil
+	end)
+end
+
 function Parts.dim(parent: Instance, zindex: number): (boolean) -> ()
 	local f = new("Frame", {
 		Name = "Dim",
@@ -810,7 +841,9 @@ function Parts.dim(parent: Instance, zindex: number): (boolean) -> ()
 		Visible = false,
 		ZIndex = zindex,
 	}, parent)
+	local key = "dim" .. tostring(zindex)
 	return function(on: boolean)
+		Parts.setModal(key, on)
 		if on then
 			f.Visible = true
 			Parts.tween(f, 0.2, { BackgroundTransparency = 0.55 })

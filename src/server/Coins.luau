@@ -88,6 +88,13 @@ function Coins.add(player: Player, amount: number)
 	end
 end
 
+function Coins.set(player: Player, amount: number)
+	local v = value(player)
+	if v then
+		v.Value = math.max(0, math.floor(amount))
+	end
+end
+
 -- Returns true and charges the player if they can afford it.
 function Coins.spend(player: Player, amount: number): boolean
 	local v = value(player)

@@ -167,7 +167,8 @@ return {
 	TreeFallTime = 1.6, -- slow tip, then a crash
 
 	-- First-time tutorial
-	TutorialInStudio = true, -- always run the tutorial in Studio playtests
+	TutorialInStudio = false, -- true: always run the tutorial in Studio (or type /ftureset)
+	AdminUserIds = {} :: { number }, -- besides the game's owner (and anyone in Studio)
 	TutorialBeaverChewFactor = 0.35, -- the tutorial beaver chews at this share of normal speed (~8 s for a new tree)
 	TutorialWatchDistance = 35, -- it waits until the new player is this close before chewing
 }

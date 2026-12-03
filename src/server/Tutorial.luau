@@ -1,6 +1,8 @@
 -- First-time tutorial: five steps, each with chevrons on the ground pointing
--- where to go. Plant Tree -> Get Decoration -> Decorate Tree -> Get Club ->
--- Protect Tree. On the last step one beaver comes for the new player's tree and,
+-- where to go. Plant Tree -> Get Decoration -> Decorate Tree -> Equip Club ->
+-- Protect Tree. (Equip Club: every elf already has the free Stick, so taking it out counts,
+-- as does buying a better club. It used to need a purchase, which stranded players who had
+-- spent everything on decorations, with a tree regular beavers leave alone.) On the last step one beaver comes for the new player's tree and,
 -- once they're close enough to watch, starts chewing like any other beaver. Beat it
 -- and the tutorial ends with a cheer; if it fells the tree and it ends in the chase.
 --
@@ -22,7 +24,7 @@ local STEPS = {
 	{ key = "Planted", text = "Plant Tree" },
 	{ key = "GotDecoration", text = "Get Decoration" },
 	{ key = "Decorated", text = "Decorate Tree" },
-	{ key = "GotClub", text = "Get Club" },
+	{ key = "GotClub", text = "Equip Club (press 1)" },
 	{ key = "TreeStolen", text = "Protect Tree" }, -- ends when the beaver gets it: then the chase
 }
 
@@ -60,13 +62,13 @@ local function target(player: Player, step: number): Vector3?
 	if step == 1 then
 		local plot = Plots.reservedFor(player) or nearestOpenPlot(player)
 		return plot and Plots.center(plot)
-	elseif step == 2 or step == 4 then
+	elseif step == 2 then
 		-- the cart nearest your tree, both times (each cart sells everything)
 		local plot = myPlot(player) or Plots.reservedFor(player)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local from = if plot then Plots.center(plot) elseif root then root.Position else Vector3.zero
 		return Shops.frontOf(Shops.nearestCart(from))
-	elseif step == 3 then
+	elseif step == 3 or step == 4 then
 		local plot = myPlot(player)
 		return plot and Plots.center(plot)
 	elseif step == 5 then
@@ -115,6 +117,13 @@ local function setStep(player: Player, step: number)
 	end
 end
 
+-- A club (any Tool with ClubId: the Stick counts) in the character's hands.
+local function holdingClub(player: Player): boolean
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	return tool ~= nil and tool:GetAttribute("ClubId") ~= nil
+end
+
 local function needsTutorial(player: Player): boolean
 	if RunService:IsStudio() and Config.TutorialInStudio then
 		return true
@@ -125,7 +134,12 @@ local function needsTutorial(player: Player): boolean
 	local ok, done = pcall(function()
 		return store:GetAsync(tostring(player.UserId))
 	end)
-	return not (ok and done)
+	if not ok then
+		-- can't tell. Live: show it (better a repeat than a lost new player). Studio without
+		-- API access: skip it, so testers aren't dragged through it every playtest (/ftureset)
+		return not RunService:IsStudio()
+	end
+	return not done
 end
 
 function Tutorial.startFor(player: Player)
@@ -134,6 +148,23 @@ function Tutorial.startFor(player: Player)
 			setStep(player, 1)
 		end
 	end)
+end
+
+-- Admin (/ftureset): forget that this player finished, and start them again from step 1.
+-- The caller clears their plot, coins and character first (src/server/Admin.luau).
+function Tutorial.reset(player: Player)
+	if store then
+		pcall(function()
+			store:RemoveAsync(tostring(player.UserId))
+		end)
+	end
+	scriptedBeaver[player] = nil
+	setStep(player, 1)
+end
+
+-- Admin (/ftuskip): mark it done now.
+function Tutorial.skip(player: Player)
+	finish(player)
 end
 
 function Tutorial.start()
@@ -168,6 +199,10 @@ function Tutorial.start()
 					finish(player)
 					continue
 				end
+			end
+			if step == 4 and holdingClub(player) then
+				setStep(player, 5)
+				continue
 			end
 			if step > 0 then
 				player:SetAttribute("TutorialTarget", target(player, step))

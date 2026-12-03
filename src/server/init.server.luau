@@ -27,6 +27,7 @@ local Crowd = require(script.Crowd)
 local Snow = require(script.Snow)
 local AssetLoad = require(script.AssetLoad)
 local Events = require(script.Events)
+local Admin = require(script.Admin)
 
 Analytics.start() -- first, so every join is counted
 -- coins first too: the client waits for leaderstats, and the asset loads below take a few seconds
@@ -63,6 +64,7 @@ end)
 Rounds.start()
 NpcElf.start()
 Tutorial.start()
+Admin.start() -- chat commands: /ftureset, /ftuskip, /coins, /skip
 
 Remotes.EatenChoice.OnServerEvent:Connect(function(player, choice)
 	if not player:GetAttribute("AwaitingChoice") then

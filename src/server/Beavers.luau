@@ -518,18 +518,13 @@ local function stepWaves(dt: number)
 	end
 end
 
--- Round end: walking beavers give up and go home (thieves keep running). Every
--- tree gets a calm start to the next round.
+-- Round end: no new beavers come out during the break, but the ones already out keep
+-- going for their tree (they used to all turn round and walk home, which looked broken).
+-- The next wave for each tree starts a calm while into the next round.
 function Beavers.roundEnd()
 	for _, w in treeWaves do
 		w.toSpawn = 0
 		w.wait = between(Config.TreeFirstWave)
-	end
-	for _, b in beavers do
-		b.lookBackAt = nil
-		if b.state == "toTree" and not b.scripted then
-			b.state = "retreat"
-		end
 	end
 end
 

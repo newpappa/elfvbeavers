@@ -1209,12 +1209,27 @@ function Plots.start()
 	Players.PlayerAdded:Connect(Plots.refreshSlots)
 
 	Players.PlayerRemoving:Connect(function(player)
+		Plots.forget(player)
+		task.delay(0.5, Plots.refreshSlots) -- after they're gone from GetPlayers
+	end)
+end
+
+-- Clear everything this player has in the world: their plot (tree and decorations go), the
+-- tree they carry, their bag, a held log, plots held for them. On leave, and for the admin
+-- FTU reset (src/server/Admin.luau).
+function Plots.forget(player: Player)
+	do
+		if Carry.kind(player) ~= "" then
+			local item = Carry.release(player)
+			if item and item ~= playerTree[player] then
+				item:Destroy()
+			end
+		end
 		for _, held in slots do
 			if held:GetAttribute("ReservedFor") == player.Name then
 				held:SetAttribute("ReservedFor", nil)
 			end
 		end
-		task.delay(0.5, Plots.refreshSlots) -- after they're gone from GetPlayers
 		local plot = ownedPlot[player]
 		if plot then
 			local tree = Plots.treeOn(plot)
@@ -1239,7 +1254,8 @@ function Plots.start()
 			heldLog[player]:Destroy()
 			heldLog[player] = nil
 		end
-	end)
+		syncInventory(player)
+	end
 end
 
 -- Keep a carried tree safe across respawns.

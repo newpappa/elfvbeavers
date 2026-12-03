@@ -6,6 +6,23 @@ local Remotes = require(script.Parent.Remotes)
 
 local Rounds = {}
 
+local skip = false
+
+-- Admin: end the current phase (round or intermission) now.
+function Rounds.skip()
+	skip = true
+end
+
+-- task.wait that an admin skip cuts short
+local function wait(seconds: number)
+	skip = false
+	local untilT = os.clock() + seconds
+	while os.clock() < untilT and not skip do
+		task.wait(0.1)
+	end
+	skip = false
+end
+
 local startCallbacks = {}
 local endCallbacks = {}
 
@@ -31,7 +48,7 @@ function Rounds.start()
 		local round = 0
 		while true do
 			setState("Intermission", Config.IntermissionLength)
-			task.wait(Config.IntermissionLength)
+			wait(Config.IntermissionLength)
 
 			round += 1
 			ReplicatedStorage:SetAttribute("RoundNumber", round)
@@ -40,7 +57,7 @@ function Rounds.start()
 			for _, cb in startCallbacks do
 				task.spawn(cb)
 			end
-			task.wait(Config.RoundLength)
+			wait(Config.RoundLength)
 
 			setState("Ended", 0)
 			for _, cb in endCallbacks do

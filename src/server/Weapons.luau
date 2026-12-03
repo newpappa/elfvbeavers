@@ -14,6 +14,7 @@ local Events = require(script.Parent.Events)
 local PropMesh = require(script.Parent.PropMesh)
 local Remotes = require(script.Parent.Remotes)
 local Fx = require(script.Parent.Fx)
+local Sounds = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Sounds"))
 
 local Weapons = {}
 
@@ -229,6 +230,7 @@ local function dropBomb(player: Player, def: any, at: Vector3)
 	light.Color = Color3.fromRGB(255, 60, 40)
 	light.Range = 8
 	light.Parent = bomb
+	Sounds.at("SuperSeaUrchin_Loop", bomb, { loop = true }) -- the fuse (goes with the bomb)
 	task.spawn(function()
 		local t0 = os.clock()
 		while os.clock() - t0 < def.fuse do
@@ -244,6 +246,7 @@ local function dropBomb(player: Player, def: any, at: Vector3)
 		e.BlastPressure = 0
 		e.DestroyJointRadiusPercent = 0
 		e.Parent = workspace
+		Sounds.at("Explosion", pos, { range = 200 })
 		local n = call("blast", player, pos, def.radius)
 		if player.Parent and n > 0 then
 			toast(player, `BOOM! {n} beaver{n == 1 and "" or "s"} knocked out`)

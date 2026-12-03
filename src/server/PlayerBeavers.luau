@@ -14,6 +14,7 @@ local Remotes = require(script.Parent.Remotes)
 local Ragdoll = require(script.Parent.Ragdoll)
 local Beavers = require(script.Parent.Beavers)
 local Fx = require(script.Parent.Fx)
+local Sounds = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Sounds"))
 local Burrow = require(script.Parent.Burrow)
 
 -- studs from a lodge hole (flat) that counts as dragging a stolen tree inside
@@ -274,6 +275,7 @@ function PlayerBeavers.hit(hitter: any, origin: Vector3, look: Vector3, club: an
 					-- frozen solid: one bonk bursts them into ice chunks; they reappear at the burrow
 					unfreeze(character)
 					local show = Fx.shatter(character :: Model)
+					Sounds.at("KilledAShark", root.Position, { speed = 1.15 })
 					root.Anchored = true
 					character:SetAttribute("BonkGraceUntil", os.clock() + 1.6 + Config.BeaverBonkGrace)
 					letGo(player, st)
@@ -286,6 +288,7 @@ function PlayerBeavers.hit(hitter: any, origin: Vector3, look: Vector3, club: an
 				end
 				st.hp -= 1
 				Fx.pop(root, st.hp <= 0 and "KO!" or "BONK!")
+				Sounds.at("KilledAShark", root.Position)
 				character:SetAttribute("BonkGraceUntil", os.clock() + 1.4 + Config.BeaverBonkGrace)
 				Ragdoll.apply(character :: Model, (push * 50 + Vector3.new(0, 40, 0)) * power, 1.4)
 				letGo(player, st)
@@ -344,6 +347,7 @@ function PlayerBeavers.freeze(hitter: any, at: Vector3, wand: any): boolean
 	h.FillTransparency = 0.35
 	h.Parent = character
 	Fx.pop(root, "FROZEN!", Color3.fromRGB(140, 210, 255))
+	Sounds.at("SuperSeaUrchin_Start", root)
 	task.delay(wand.freeze, function()
 		if character:GetAttribute("FrozenUntil") == untilT then
 			unfreeze(character)
@@ -455,6 +459,7 @@ local function launch(player: Player, target: any)
 	end
 	lastLaunch[player] = os.clock()
 	Beavers.launch(player, from, flatTarget)
+	Sounds.at("Booster", root.Position)
 	Events.fire(player, "LaunchedBaby")
 end
 

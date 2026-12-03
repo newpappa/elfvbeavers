@@ -259,6 +259,8 @@ local Theme = Parts.Theme
 -- mix buses for every sound, and the admin audio mixer (L) once the server says we're an admin
 local SoundGroups = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundGroups"))
 SoundGroups.startRouter()
+local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
+require(script:WaitForChild("Music")).start()
 do
 	local AudioMixer = require(script:WaitForChild("AudioMixer"))
 	local function maybeMixer()
@@ -347,7 +349,7 @@ RunService.RenderStepped:Connect(function()
 	timerStroke.Color = if hurry then Theme.RedDark else Theme.Bark
 	if hurry and left ~= lastLeft then
 		-- last ten seconds: the sign swings and ticks
-		Parts.play("Tick", 1 + (10 - left) * 0.03, 0.4)
+		Parts.play(if left == 1 then "CountdownHigh" else "CountdownLow", 1, 0.5)
 		timerSign.Rotation = if left % 2 == 0 then 3 else -3
 		Parts.tween(timerSign, 0.5, { Rotation = 0 }, Enum.EasingStyle.Elastic)
 	end
@@ -501,7 +503,7 @@ Remotes.TreeEaten.OnClientEvent:Connect(function(saved)
 		then `Your tree reached the lodge! ({saved} decoration{saved == 1 and "" or "s"} saved)`
 		else "Your tree reached the lodge!"
 	popup.Visible = true
-	Parts.popIn(eaten.scale, Parts.deviceScale(), "Alert")
+	Parts.popIn(eaten.scale, Parts.deviceScale(), "EatenByShark")
 end)
 newTreeBtn:onClick(function()
 	popup.Visible = false
@@ -1571,11 +1573,23 @@ do
 	outline.OutlineColor = RED
 	outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 
+	-- alarm while a beaver is dragging your tree away
+	local alarm: Sound? = nil
+	local function setAlarm(on: boolean)
+		if on and not alarm then
+			alarm = Sounds.play("LowEnergyWarning_Loop", "SFX", { loop = true })
+		elseif not on and alarm then
+			alarm:Destroy()
+			alarm = nil
+		end
+	end
+
 	local function stop()
 		chaseTree = nil
 		homePlot = nil
 		panel.Visible = false
 		outline.Parent = nil
+		setAlarm(false)
 	end
 
 	Remotes.Chase.OnClientEvent:Connect(function(kind, tree)
@@ -1591,6 +1605,7 @@ do
 			else
 				showBanner("Thief!", "Catch the beaver before it gets your tree to the lodge!", 2, "Red")
 			end
+			setAlarm(true)
 		elseif kind == "dropped" and typeof(tree) == "Instance" then
 			chaseTree = tree :: Model
 			homePlot = nil
@@ -1598,6 +1613,8 @@ do
 			outline.Parent = workspace
 			panel.Visible = true
 			showBanner("It dropped your tree!", "Run over and press E to pick it up", 2, "Gold")
+			setAlarm(false)
+			Sounds.play("EatenByShark_NotDeadYet")
 		elseif kind == "picked" and typeof(tree) == "Instance" then
 			chaseTree = nil
 			homePlot = tree
@@ -1607,6 +1624,7 @@ do
 		elseif kind == "saved" then
 			stop()
 			showBanner("You got your tree back!", "Replanted, a little chewed", 2.5)
+			Parts.play("Reward")
 		else
 			stop()
 		end

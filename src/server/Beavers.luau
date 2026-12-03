@@ -14,6 +14,7 @@ local Plots = require(script.Parent.Plots)
 local Coins = require(script.Parent.Coins)
 local Rounds = require(script.Parent.Rounds)
 local Fx = require(script.Parent.Fx)
+local Sounds = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Sounds"))
 local BeaverMesh = require(script.Parent.BeaverMesh)
 local Burrow = require(script.Parent.Burrow)
 local Events = require(script.Parent.Events)
@@ -326,6 +327,7 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 				if now < b.frozenUntil then
 					-- frozen solid: one bonk bursts it into ice chunks and it's gone
 					Fx.shatter(b.model)
+					Sounds.at("KilledAShark", b.pos, { speed = 1.15 })
 					knockOut(b, hitter, true)
 					continue
 				end
@@ -343,6 +345,7 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 				b.vy = 28
 				b.stunnedUntil = now + Config.ClubStun
 				Fx.pop(b.model.PrimaryPart :: BasePart, if b.hp <= 0 then "KO!" else "BONK!")
+				Sounds.at("KilledAShark", b.pos)
 				if b.hp <= 0 then
 					knockOut(b, hitter)
 				elseif b.dragging then
@@ -390,6 +393,7 @@ function Beavers.freeze(hitter: any, at: Vector3, wand: any): boolean
 	best.vel = Vector3.zero
 	setIce(best, true)
 	Fx.pop(best.model.PrimaryPart :: BasePart, "FROZEN!", ICE)
+	Sounds.at("SuperSeaUrchin_Start", best.pos)
 	if best.dragging then
 		letGo(best)
 		best.state = "retreat"

@@ -235,6 +235,20 @@ if okUi and type(uiIds) == "table" then
 		end
 	end
 end
+-- and the game's sound effects (shared/Sounds), so the first bonk or click isn't silent
+-- (not the music: the Heat track is 100 s long, and music fades in anyway)
+local soundsMod = ReplicatedStorage:FindFirstChild("Shared") and ReplicatedStorage.Shared:FindFirstChild("Sounds")
+local okSounds, Sounds = pcall(require, soundsMod)
+if okSounds and type(Sounds) == "table" and type(Sounds.ids) == "table" then
+	for name, id in Sounds.ids do
+		if not string.match(name, "^Music_") and not seen[id] then
+			seen[id] = true
+			local holder = Instance.new("Sound")
+			holder.SoundId = id
+			table.insert(list, holder)
+		end
+	end
+end
 local done = 0
 local total = math.max(1, #list)
 local finished = false

@@ -42,3 +42,9 @@ output_path = "src/shared/AssetLibrary"
 [inputs.ui]
 path = "art/ui/export/*"
 output_path = "src/shared/AssetLibrary"
+
+# Sounds borrowed from Puff Puff that it hadn't uploaded yet (gameplay music, explosions).
+# The rest of the Puff Puff sounds are already on this account: their ids live in src/shared/Sounds.luau.
+[inputs.audio]
+path = "art/audio/export/*"
+output_path = "src/shared/AssetLibrary"

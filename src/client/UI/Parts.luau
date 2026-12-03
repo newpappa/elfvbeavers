@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Theme = require(script.Parent.Theme)
 local SoundGroups = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundGroups"))
+local Sounds = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Sounds"))
 
 local Parts = {}
 Parts.Theme = Theme
@@ -66,9 +67,13 @@ end
 -- sound
 ------------------------------------------------------------------------
 
+-- interface sounds that use a Puff Puff sound instead of the synthesised one (art/ui/build_sounds.py)
+local BORROWED = { Click = "ButtonPress", Buy = "GrabbedFood", Reward = "GetALife" }
+
 local soundProto: { [string]: Sound } = {}
+-- `name`: a UI sound (Sfx_<name> in the ui library), or any name in shared/Sounds
 function Parts.play(name: string, speed: number?, volume: number?)
-	local id = Theme.sound(name)
+	local id = Sounds.id(BORROWED[name] or name) or Theme.sound(name)
 	if not id then
 		return
 	end

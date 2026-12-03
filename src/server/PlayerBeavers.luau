@@ -15,6 +15,9 @@ local Ragdoll = require(script.Parent.Ragdoll)
 local Beavers = require(script.Parent.Beavers)
 local Fx = require(script.Parent.Fx)
 local Burrow = require(script.Parent.Burrow)
+
+-- studs from a lodge hole (flat) that counts as dragging a stolen tree inside
+local LODGE_REACH = 4.5
 local Events = require(script.Parent.Events)
 
 local PlayerBeavers = {}
@@ -312,6 +315,7 @@ function PlayerBeavers.freeze(hitter: any, origin: Vector3, look: Vector3, wand:
 	root.Anchored = true
 	local h = Instance.new("Highlight")
 	h.Name = "Ice"
+	h.DepthMode = Enum.HighlightDepthMode.Occluded -- (not drawn through the world or over other things)
 	h.FillColor = Color3.fromRGB(140, 210, 255)
 	h.FillTransparency = 0.35
 	h.Parent = character
@@ -465,12 +469,13 @@ function PlayerBeavers.start()
 				local S = st.member.Scale
 				local mouth = root.Position + flat * 4.9 * S - Vector3.new(0, 0.9 * S, 0)
 				Plots.dragTree(tree, mouth, flat, dt)
-				local toLodge = (Burrow.nearestDoor(ground) - ground).Magnitude
-				local eta = math.ceil(math.max(0, toLodge - 10) / math.max(1, humanoid.WalkSpeed))
+				-- delivered only at the lodge's opening (the dome stops the body a few studs short)
+				local toLodge = (Burrow.nearestHole(ground) - ground).Magnitude
+				local eta = math.ceil(math.max(0, toLodge - LODGE_REACH) / math.max(1, humanoid.WalkSpeed))
 				if tree:GetAttribute("LodgeEta") ~= eta then
 					tree:SetAttribute("LodgeEta", eta)
 				end
-				if toLodge < 10 then
+				if toLodge < LODGE_REACH then
 					st.dragging = nil
 					Fx.poof(tree:GetPivot().Position, Color3.fromRGB(120, 160, 120))
 					Plots.treeDelivered(tree)

@@ -1139,19 +1139,45 @@ RunService.RenderStepped:Connect(function()
 end)
 
 ------------------------------------------------------------------------
--- My tree: your plot's sign and label turn gold and say so, and your tree gets a gold
--- outline you can spot across the map. (Signs come from server PlotSigns.)
+-- My tree: your plot's sign and label turn gold (they already read "<username>'s tree"),
+-- and a gold marker floats high above your tree's top so you can spot it across the map.
+-- It hides when you're close, so it never sits over your own character.
 ------------------------------------------------------------------------
 
 do
 	local GOLD = Color3.fromRGB(255, 208, 64)
+	local NEAR = 45 -- studs: closer than this the marker hides (you're at your tree)
 	local plotsFolder = workspace:WaitForChild("GrayBox"):WaitForChild("Plots")
-	local highlight = Instance.new("Highlight")
-	highlight.Name = "MyTreeOutline"
-	highlight.FillTransparency = 1
-	highlight.OutlineColor = GOLD
-	highlight.OutlineTransparency = 0.15
-	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+	local marker = Instance.new("BillboardGui")
+	marker.Name = "MyTreeMarker"
+	marker.Size = UDim2.fromOffset(220, 74)
+	marker.AlwaysOnTop = false -- above the treetop, so nothing hides it; never drawn over you
+	marker.LightInfluence = 0
+	marker.MaxDistance = 2000
+	marker.ResetOnSpawn = false
+	local mText = Instance.new("TextLabel")
+	mText.BackgroundTransparency = 1
+	mText.Size = UDim2.new(1, 0, 0, 40)
+	mText.Font = Enum.Font.FredokaOne
+	mText.TextScaled = true
+	mText.TextColor3 = GOLD
+	mText.TextStrokeColor3 = Color3.fromRGB(58, 34, 18)
+	mText.TextStrokeTransparency = 0
+	mText.Text = `{player.Name}'s tree`
+	mText.Parent = marker
+	local arrow = Instance.new("TextLabel")
+	arrow.BackgroundTransparency = 1
+	arrow.Position = UDim2.fromOffset(0, 38)
+	arrow.Size = UDim2.new(1, 0, 0, 34)
+	arrow.Font = Enum.Font.FredokaOne
+	arrow.TextScaled = true
+	arrow.TextColor3 = GOLD
+	arrow.TextStrokeColor3 = Color3.fromRGB(58, 34, 18)
+	arrow.TextStrokeTransparency = 0
+	arrow.Text = "▼"
+	arrow.Parent = marker
+	marker.Parent = player:WaitForChild("PlayerGui")
 
 	local function texts(plot: Instance): (TextLabel?, TextLabel?)
 		local pad = plot:FindFirstChild("Pad")
@@ -1162,47 +1188,67 @@ do
 		return bb and bb:FindFirstChild("TextLabel") :: TextLabel?, sg and sg:FindFirstChild("Text") :: TextLabel?
 	end
 
-	local styled: { [TextLabel]: { color: Color3, busy: boolean } } = {}
-	local function style(l: TextLabel?, mine: boolean, feet: string?, sep: string)
+	local baseColor: { [TextLabel]: Color3 } = {}
+	local function style(l: TextLabel?, mine: boolean)
 		if not l then
 			return
 		end
-		local st = styled[l]
-		if not st then
-			st = { color = l.TextColor3, busy = false }
-			styled[l] = st
-		end
-		if st.busy then
-			return
-		end
-		st.busy = true
-		if mine then
-			l.TextColor3 = GOLD
-			local base = string.match(l.Text, "^YOUR TREE") and l.Text or nil
-			if not base then
-				l.Text = if feet then `YOUR TREE{sep}{feet}` else "YOUR TREE"
-			end
-		else
-			l.TextColor3 = st.color
-		end
-		st.busy = false
+		baseColor[l] = baseColor[l] or l.TextColor3
+		l.TextColor3 = if mine then GOLD else baseColor[l]
 	end
 
+	local myPlot: Instance? = nil
 	local function refresh()
-		local mineTree: Instance? = nil
+		myPlot = nil
 		for _, plot in plotsFolder:GetChildren() do
 			local mine = plot:GetAttribute("Owner") == player.Name
 			local label, sign = texts(plot)
-			local feet = label and string.match(label.Text, "(%d+ ft)")
-			style(label, mine, feet, " · ")
-			style(sign, mine, feet, "\n")
+			style(label, mine)
+			style(sign, mine)
 			if mine then
-				mineTree = plot:FindFirstChild("Tree")
+				myPlot = plot
 			end
 		end
-		highlight.Adornee = mineTree
-		highlight.Parent = if mineTree then workspace else nil
 	end
+
+	-- keep the marker just above the tree's top (it grows) and hide it up close
+	local labelOf: BillboardGui? = nil
+	task.spawn(function()
+		while true do
+			local tree = myPlot and myPlot:FindFirstChild("Tree")
+			local pad = myPlot and myPlot:FindFirstChild("Pad") :: BasePart?
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if tree and tree:IsA("Model") and pad then
+				local cf, size = tree:GetBoundingBox()
+				local top = cf.Position.Y + size.Y / 2
+				marker.Adornee = pad
+				-- high in the sky (never at your character's height), and above the treetop
+				marker.StudsOffset = Vector3.new(0, math.max(top - pad.Position.Y + 8, 30), 0) -- (WorldSpace follows the pad's rotation)
+				local far = true
+				if root then
+					local d = root.Position - pad.Position
+					far = Vector3.new(d.X, 0, d.Z).Magnitude > NEAR
+				end
+				marker.Enabled = far
+				-- from afar the marker replaces the plot's small floating label
+				local bb = pad:FindFirstChild("Label") :: BillboardGui?
+				if bb then
+					bb.Enabled = not far
+				end
+				if labelOf ~= bb and labelOf then
+					labelOf.Enabled = true
+				end
+				labelOf = bb
+			else
+				marker.Enabled = false
+				if labelOf then
+					labelOf.Enabled = true
+					labelOf = nil
+				end
+			end
+			task.wait(0.3)
+		end
+	end)
 
 	local hooked: { [Instance]: boolean } = {}
 	local function hook(plot: Instance)
@@ -1227,9 +1273,7 @@ do
 				if l then
 					-- the server rewrites the text (feet, open/closed); restyle after each write
 					l:GetPropertyChangedSignal("Text"):Connect(function()
-						if not (styled[l] and styled[l].busy) then
-							task.defer(refresh)
-						end
+						task.defer(refresh)
 					end)
 				end
 			end
@@ -1397,12 +1441,22 @@ do
 		panel.Visible = false
 	end)
 
-	bagBtn.Activated:Connect(function()
+	local function toggleBag()
+		if not bagBtn.Visible then
+			return
+		end
 		panel.Visible = not panel.Visible
 		if panel.Visible then
 			for _, def in Config.Decorations do
 				drawIcon(def)
 			end
+		end
+	end
+	bagBtn.Activated:Connect(toggleBag)
+	-- B opens the bag too (not while typing in chat or a text box)
+	game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.B then
+			toggleBag()
 		end
 	end)
 	close.Activated:Connect(function()

@@ -294,6 +294,7 @@ function setIce(b: Beaver, on: boolean)
 	if on and not ice then
 		local h = Instance.new("Highlight")
 		h.Name = "Ice"
+	h.DepthMode = Enum.HighlightDepthMode.Occluded -- (not drawn through the world or over other things)
 		h.FillColor = ICE
 		h.FillTransparency = 0.35
 		h.OutlineColor = Color3.new(1, 1, 1)
@@ -616,12 +617,17 @@ local function step(b: Beaver, dt: number, now: number)
 		-- wait for the tree to finish tipping over
 	elseif b.state == "dragging" then
 		local tree = b.dragging
-		local home = Burrow.nearestDoor(b.pos)
+		-- head for the door pad (so the path goes round the mound), then right into the hole:
+		-- the tree only counts once the thief is actually at the lodge's opening
+		local hole = Burrow.nearestHole(b.pos)
+		local door = Burrow.nearestDoor(b.pos)
+		local toHole = (hole - b.pos).Magnitude
+		local home = if toHole <= (door - hole).Magnitude + 1 then hole else door
 		local d = home - b.pos
 		if not tree or not tree.Parent then
 			b.dragging = nil
 			b.state = "retreat"
-		elseif d.Magnitude < 2 then
+		elseif toHole < 2 then
 			-- home: the tree is gone for good
 			Plots.treeDelivered(tree)
 			b.dragging = nil
@@ -635,7 +641,7 @@ local function step(b: Beaver, dt: number, now: number)
 			local weave = math.sin(b.zig + now * 2.6) * Config.ThiefZigzag * math.clamp(d.Magnitude / 15, 0, 1)
 			b.facing = (dir + side * weave).Unit
 			b.pos += b.facing * math.min(b.dragSpeed * dt, d.Magnitude)
-			local eta = math.ceil(d.Magnitude / b.dragSpeed)
+			local eta = math.ceil((d.Magnitude + (if home == hole then 0 else (door - hole).Magnitude)) / b.dragSpeed)
 			if tree:GetAttribute("LodgeEta") ~= eta then
 				tree:SetAttribute("LodgeEta", eta)
 			end

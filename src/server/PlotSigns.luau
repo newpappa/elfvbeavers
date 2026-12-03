@@ -1,7 +1,7 @@
 -- A little wooden name sign stuck in the snow outside every plot's train ring (art/props PlotSign),
 -- facing the middle of the map where elves spawn. It shows the same text as the plot's floating
--- label ("Jason's tree · 26 ft" / "Plot 3 · OPEN"). The client turns your own sign gold
--- ("YOUR TREE") and outlines your tree (src/client/init.client.luau, "My tree").
+-- label ("newpappax's tree · 26 ft" / "Plot 3 · OPEN"). The client turns your own sign gold
+-- and floats a marker above your tree from afar (src/client/init.client.luau, "My tree").
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 local PropMesh = require(script.Parent.PropMesh)
 local Plots = require(script.Parent.Plots)

@@ -464,7 +464,7 @@ local function plant(player: Player, plot: Model)
 		end
 	end
 	local tree = Carry.release(player) :: Model
-	placeTree(tree, plot, player.Name, `{player.DisplayName}'s tree`)
+	placeTree(tree, plot, player.Name, `{player.Name}'s tree`)
 	if Plots.bulbCount(tree) > 0 then
 		Plots.rehang(tree) -- a rescued tree: put its decorations back at planted size
 	end

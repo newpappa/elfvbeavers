@@ -184,10 +184,20 @@ local function collect(root: Instance)
 	end
 end
 collect(workspace)
-for _, name in { "TrainAssets", "PropAssets" } do
-	local f = ReplicatedStorage:FindFirstChild(name)
-	if f then
-		collect(f)
+-- the snow ground's MaterialVariant maps (without these the ground pops in blurry). Game
+-- scripts can't read a MaterialVariant's map ids and PreloadAsync skips them, so preload the
+-- textures by id from the asphalt asset library instead (each held by a throwaway Decal).
+local lib = ReplicatedStorage:FindFirstChild("Shared") and ReplicatedStorage.Shared:FindFirstChild("AssetLibrary")
+local snowLib = lib and lib:FindFirstChild("snow")
+local okSnow, snowIds = pcall(require, snowLib)
+if okSnow and type(snowIds) == "table" then
+	for file, id in snowIds do
+		if string.match(file, "%.png$") and not seen[id] then
+			seen[id] = true
+			local holder = Instance.new("Decal") -- (a bare id string fails to preload)
+			holder.Texture = id
+			table.insert(list, holder)
+		end
 	end
 end
 local done = 0

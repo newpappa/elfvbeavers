@@ -35,6 +35,29 @@ function Burrow.randomDoor(): Vector3
 	return doors[math.random(1, #doors)]
 end
 
+-- Ground positions of the holes in the lodge (HoleWest / HoleEast): where a stolen tree has
+-- to be dragged to count as delivered. Each door pad sits a few studs out in front of its hole.
+function Burrow.holes(): { Vector3 }
+	local list = {}
+	for _, d in folder:GetChildren() do
+		if d:IsA("BasePart") and d.Name:sub(1, 4) == "Hole" then
+			table.insert(list, flat(d.Position))
+		end
+	end
+	return list
+end
+
+function Burrow.nearestHole(pos: Vector3): Vector3
+	local best, bestDist = Burrow.center(), math.huge
+	for _, hole in Burrow.holes() do
+		local d = (hole - flat(pos)).Magnitude
+		if d < bestDist then
+			best, bestDist = hole, d
+		end
+	end
+	return best
+end
+
 function Burrow.nearestDoor(pos: Vector3): Vector3
 	local best, bestDist = Burrow.center(), math.huge
 	for _, door in Burrow.doors() do

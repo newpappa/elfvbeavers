@@ -9,7 +9,7 @@
 --     round every open tree ring and open shop cart. Ring drifts come and go with their plot as
 --     slots open and close; shop drifts with their cart (Snow.setShop).
 --
--- Drifts are 0.3-1.2 studs high, most of them under 0.6, with edges sunk into the ground, so
+-- Drifts are 0.35-1.7 studs high (big wind-blown banks with low heaps against them), with edges sunk into the ground, so
 -- players and player beavers just walk over them. AI beavers are placed by script, so Beavers
 -- lifts them by Snow.groundAt. None sit on the train track, on the side of a ring that faces the
 -- middle (where elves walk in, beavers run in and the plot sign stands), in front of a cart or
@@ -100,43 +100,74 @@ local function packed(pad: Instance?)
 	end
 end
 
--- Most drifts are a quarter of the old height, the rest half.
-local function pickHeight(rng: Random): number
-	if rng:NextNumber() < 0.65 then
-		return rng:NextNumber(0.3, 0.6)
-	end
-	return rng:NextNumber(0.6, 1.2)
+-- Main banks and the small heaps tucked against them.
+local function bankHeight(rng: Random): number
+	return rng:NextNumber(0.8, 1.7)
+end
+local function heapHeight(rng: Random): number
+	return rng:NextNumber(0.35, 0.8)
 end
 
--- One drift: `along` is the direction its long axis (mesh X) runs.
-local function drift(parent: Instance, kind: string, at: Vector3, along: Vector3, w: number, l: number, h: number)
+-- One drift: `along` is the direction its long axis (mesh X) runs; `l` is its length along
+-- it, `w` its width across.
+local function drift(parent: Instance, kind: string, at: Vector3, along: Vector3, l: number, w: number, h: number)
 	local proto = protos[kind]
 	if not proto then
 		return
 	end
 	local m = proto:Clone()
-	m.Size = Vector3.new(w, h, l)
+	m.Size = Vector3.new(l, h, w)
 	local x = Vector3.new(along.X, 0, along.Z).Unit
 	m.CFrame = CFrame.fromMatrix(Vector3.new(at.X, h * (0.5 - SINK), at.Z), x, Vector3.yAxis)
 	m.Parent = parent
 end
 
--- A ragged line of drifts along an arc round `center` (angles in radians, 0 = +X toward +Z):
--- long ridges lying along the arc, with round mounds between.
-local function arc(parent: Instance, rng: Random, center: Vector3, radius: number, a0: number, a1: number, step: number)
-	local a = a0 + step * rng:NextNumber(0, 0.4)
-	while a <= a1 do
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		local tangent = Vector3.new(-out.Z, 0, out.X)
-		local h = pickHeight(rng)
-		if rng:NextNumber() < 0.55 then
-			local l = rng:NextNumber(8, 12)
-			drift(parent, "Long", center + out * (radius + rng:NextNumber(0, 1.5)), tangent, l, rng:NextNumber(3.5, 5.5), h)
-		else
-			local s = rng:NextNumber(4.5, 7)
-			drift(parent, "Mound", center + out * (radius + s * 0.15 + rng:NextNumber(0, 1.2)), tangent, s, s * rng:NextNumber(0.8, 1.1), h)
+local function turned(v: Vector3, degrees: number): Vector3
+	return CFrame.fromAxisAngle(Vector3.yAxis, math.rad(degrees)):VectorToWorldSpace(v)
+end
+
+-- Wind-blown banks along an arc round `center` (angles in radians, 0 = +X toward +Z), never
+-- closer than `inner`. Long overlapping ridges of uneven length, width and lean, with low
+-- heaps piled against them and the odd open stretch, so it reads as one ragged bank rather
+-- than a ring of separate lumps.
+local function banks(parent: Instance, rng: Random, center: Vector3, inner: number, a0: number, a1: number)
+	local a = a0
+	while a < a1 do
+		local w = rng:NextNumber(5.5, 9)
+		local r = inner + w / 2 + rng:NextNumber(0, 2.5) -- radius of the bank's middle
+		local len = math.min(rng:NextNumber(13, 24), (a1 - a) * r + 4)
+		if len < 6 then
+			break
 		end
-		a += step * rng:NextNumber(0.8, 1.25)
+		local mid = a + len / 2 / r
+		local out = Vector3.new(math.cos(mid), 0, math.sin(mid))
+		local tangent = Vector3.new(-out.Z, 0, out.X)
+		local lean = rng:NextNumber(-14, 14)
+		local h = bankHeight(rng)
+		drift(parent, "Long", center + out * r, turned(tangent, lean), len, w, h)
+
+		-- a lower second ridge banked up behind it
+		if rng:NextNumber() < 0.45 then
+			local l2 = len * rng:NextNumber(0.45, 0.75)
+			local slide = rng:NextNumber(-0.3, 0.3) * len
+			drift(parent, "Long", center + out * (r + w * 0.45) + tangent * slide, turned(tangent, lean + rng:NextNumber(-10, 10)),
+				l2, w * rng:NextNumber(0.6, 0.85), h * rng:NextNumber(0.5, 0.75))
+		end
+		-- low heaps against an end or the outer flank
+		for _ = 1, rng:NextInteger(0, 2) do
+			local s = rng:NextNumber(4, 7)
+			local along = rng:NextNumber(-0.55, 0.55) * len
+			local across = rng:NextNumber(0.1, 0.5) * w
+			drift(parent, "Mound", center + out * (r + across) + tangent * along, turned(tangent, rng:NextNumber(0, 180)),
+				s, s * rng:NextNumber(0.7, 1), heapHeight(rng))
+		end
+
+		-- the next bank overlaps this one, or now and then leaves an open stretch
+		local step = len * rng:NextNumber(0.6, 0.85)
+		if rng:NextNumber() < 0.3 then
+			step = len + rng:NextNumber(4, 10)
+		end
+		a += step / r
 	end
 end
 
@@ -155,8 +186,9 @@ local function ringDrifts(plot: Instance)
 	local rng = Random.new(1000 + (plot:GetAttribute("PlotIndex") or 0))
 	local c = Vector3.new(pad.Position.X, 0, pad.Position.Z)
 	local inward = angleOf(-c)
-	local gap = math.rad(50)
-	arc(holder, rng, c, Config.TrainRadius + 4.5, inward + gap, inward + 2 * math.pi - gap, math.rad(38))
+	local gap = math.rad(rng:NextNumber(42, 58))
+	local start = inward + gap + math.rad(rng:NextNumber(0, 12))
+	banks(holder, rng, c, Config.TrainRadius + 3.5, start, inward + 2 * math.pi - gap)
 	holder.Parent = folder
 end
 
@@ -166,12 +198,15 @@ local function shopDrifts(parent: Instance, shop: BasePart, rng: Random)
 	local look = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z).Unit
 	local right = Vector3.new(cf.RightVector.X, 0, cf.RightVector.Z).Unit
 	local c = Vector3.new(shop.Position.X, 0, shop.Position.Z)
-	local back = c - look * (shop.Size.Z / 2 + 3.5)
-	drift(parent, "Long", back - right * 3.5, right, rng:NextNumber(8, 10), 4.5, pickHeight(rng))
-	drift(parent, "Long", back + right * 4 - look * 1.2, right, rng:NextNumber(7, 9), 4, pickHeight(rng))
+	local back = c - look * (shop.Size.Z / 2 + 5)
+	drift(parent, "Long", back - right * 3, turned(right, 6), rng:NextNumber(16, 20), 7.5, bankHeight(rng))
+	drift(parent, "Long", back + right * 7 - look * 2.5, turned(right, -18), rng:NextNumber(10, 13), 6, heapHeight(rng) + 0.3)
+	drift(parent, "Long", back - right * 9 - look * 2, turned(right, 22), rng:NextNumber(9, 12), 5.5, heapHeight(rng))
 	for _, s in { -1, 1 } do
-		local side = c + right * s * (shop.Size.X / 2 + 3.5) - look * 1
-		drift(parent, "Mound", side, look, rng:NextNumber(4.5, 6), rng:NextNumber(4.5, 6), pickHeight(rng))
+		local side = c + right * s * (shop.Size.X / 2 + 5) - look * 1.5
+		drift(parent, "Long", side, turned(look, s * 12), rng:NextNumber(9, 12), 6, bankHeight(rng) * 0.8)
+		local sz = rng:NextNumber(4, 6)
+		drift(parent, "Mound", side + look * 5 + right * s * 1.5, look, sz, sz, heapHeight(rng))
 	end
 end
 
@@ -182,21 +217,21 @@ local function boardDrifts(parent: Instance, board: BasePart, rng: Random)
 	local along = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z).Unit
 	local c = Vector3.new(board.Position.X, 0, board.Position.Z)
 	local half = board.Size.Z / 2
-	for _, t in { -half / 2, half / 2 } do
-		drift(parent, "Long", c + back * 3 + along * (t + rng:NextNumber(-1, 1)), along, rng:NextNumber(11, 14), 5, pickHeight(rng))
-	end
+	drift(parent, "Long", c + back * 4.5 + along * rng:NextNumber(-3, 3), turned(along, rng:NextNumber(-5, 5)), half * 2 + 6, 8, bankHeight(rng))
+	drift(parent, "Long", c + back * 9 + along * (half * 0.4), turned(along, rng:NextNumber(-15, 15)), half * 1.1, 6, heapHeight(rng) + 0.2)
 	for _, s in { -1, 1 } do
-		drift(parent, "Mound", c + along * s * (half - 0.5) + back * 0.8, along, 5, 5, rng:NextNumber(0.7, 1.1))
+		local sz = rng:NextNumber(6, 8)
+		drift(parent, "Mound", c + along * s * (half + 1.5) + back * 1.5, along, sz, sz * 0.85, rng:NextNumber(0.9, 1.4))
 	end
 end
 
--- Round the lodge, leaving both doors (±X) clear.
+-- Banked against the lodge, leaving both doors (±X) clear.
 local function burrowDrifts(parent: Instance, dome: BasePart, rng: Random)
 	local c = Vector3.new(dome.Position.X, 0, dome.Position.Z)
-	local radius = dome.Size.X / 2 + 2.5
-	local gap = math.rad(45)
-	arc(parent, rng, c, radius, gap, math.pi - gap, math.rad(30)) -- +Z side
-	arc(parent, rng, c, radius, math.pi + gap, 2 * math.pi - gap, math.rad(30)) -- -Z side
+	local inner = dome.Size.X / 2 - 1.5 -- tucked a little under the dome's edge
+	local gap = math.rad(40)
+	banks(parent, rng, c, inner, gap, math.pi - gap) -- +Z side
+	banks(parent, rng, c, inner, math.pi + gap, 2 * math.pi - gap) -- -Z side
 end
 
 -- How high the snow is at a spot (0 on open ground): where AI beavers put their feet.

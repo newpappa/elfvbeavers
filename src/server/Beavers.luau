@@ -19,6 +19,7 @@ local BeaverMesh = require(script.Parent.BeaverMesh)
 local Burrow = require(script.Parent.Burrow)
 local Events = require(script.Parent.Events)
 local Remotes = require(script.Parent.Remotes)
+local Snow = require(script.Parent.Snow)
 
 local Beavers = {}
 
@@ -745,12 +746,13 @@ local function step(b: Beaver, dt: number, now: number)
 	if b.model:GetAttribute("Gait") ~= gait then
 		b.model:SetAttribute("Gait", gait)
 	end
-	local at = b.pos + Vector3.new(0, height(b) + b.y + bob, 0)
+	local snow = Snow.groundAt(b.pos) -- walk up and over drifts
+	local at = b.pos + Vector3.new(0, snow + height(b) + b.y + bob, 0)
 	local cf = CFrame.lookAt(at, at + b.facing) * CFrame.Angles(0, 0, roll)
 	b.model:PivotTo(cf)
 	if b.dragging and b.state == "dragging" then
 		-- trunk in its teeth, tree trailing behind
-		local mouth = b.pos + b.facing * (headReach(b) - 0.3 * b.scale) + Vector3.new(0, b.y + 0.6 * b.scale, 0)
+		local mouth = b.pos + b.facing * (headReach(b) - 0.3 * b.scale) + Vector3.new(0, snow + b.y + 0.6 * b.scale, 0)
 		Plots.dragTree(b.dragging, mouth, b.facing, dt)
 	end
 end

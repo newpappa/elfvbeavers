@@ -9,6 +9,7 @@ local Plots = require(script.Parent.Plots)
 local Weapons = require(script.Parent.Weapons)
 local Remotes = require(script.Parent.Remotes)
 local Events = require(script.Parent.Events)
+local Snow = require(script.Parent.Snow)
 
 local Shops = {}
 
@@ -42,8 +43,50 @@ function Shops.frontOf(name: string): Vector3
 end
 
 local CARTS = { "DecorationsShop", "WeaponsShop" }
+-- the Blender cart and the pad under each shop box (Scenery / the place file)
+local DRESSING = {
+	DecorationsShop = { cart = "DecorationsCart", pad = "DecorationsPad" },
+	WeaponsShop = { cart = "WeaponsCart", pad = "WeaponsPad" },
+}
+local closed: { [string]: boolean } = {}
+local parked: { [string]: Instance } = {} -- a closed cart's mesh, out of the world
 
--- Standing at either cart.
+local function isOpen(name: string): boolean
+	return not closed[name]
+end
+Shops.isOpen = isOpen
+
+-- Opens or closes a cart: a closed one vanishes (mesh, pad, label, prompt, collision) and is
+-- skipped by nearShop / nearestCart. The client reads the shop part's "Closed" attribute.
+function Shops.setOpen(name: string, open: boolean)
+	local market = workspace.GrayBox.Market
+	local shop = market:FindFirstChild(name) :: BasePart?
+	if not shop then
+		return
+	end
+	closed[name] = not open or nil
+	shop:SetAttribute("Closed", not open)
+	shop.CanCollide = open
+	for _, d in shop:GetDescendants() do
+		if d:IsA("ProximityPrompt") or d:IsA("BillboardGui") then
+			d.Enabled = open
+		end
+	end
+	local dressing = DRESSING[name]
+	local cart = market:FindFirstChild(dressing.cart) or parked[dressing.cart]
+	if cart then
+		parked[dressing.cart] = if open then nil else cart
+		cart.Parent = if open then market else nil
+	end
+	local pad = market:FindFirstChild(dressing.pad) :: BasePart?
+	if pad then
+		pad.Transparency = if open then 0 else 1
+		pad.CanCollide = open
+	end
+	Snow.setShop(name, open)
+end
+
+-- Standing at an open cart.
 function Shops.nearShop(player: Player): boolean
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
@@ -51,7 +94,7 @@ function Shops.nearShop(player: Player): boolean
 	end
 	for _, name in CARTS do
 		local p = Shops.frontOf(name)
-		if (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude <= Config.DecorationShopRange then
+		if isOpen(name) and (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude <= Config.DecorationShopRange then
 			return true
 		end
 	end
@@ -59,13 +102,13 @@ function Shops.nearShop(player: Player): boolean
 end
 Shops.nearDecorations = Shops.nearShop -- (old name)
 
--- The cart closest to a spot (where to send someone to shop).
+-- The open cart closest to a spot (where to send someone to shop).
 function Shops.nearestCart(pos: Vector3): string
 	local best, bestDist = CARTS[1], math.huge
 	for _, name in CARTS do
 		local p = Shops.frontOf(name)
 		local d = (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude
-		if d < bestDist then
+		if isOpen(name) and d < bestDist then
 			best, bestDist = name, d
 		end
 	end

@@ -3,9 +3,11 @@
 --     still collides, so beavers and players move exactly as before),
 --   * a Christmas-market cart on each shop box (boxes go invisible but keep their prompts,
 --     labels and collision),
---   * the gray / black checkered ground on the Baseplate.
+--   * snow: our snowy checkered ground and packed-snow pads (Snow.luau; the drifts come later,
+--     from Crowd). Without the snow MaterialVariants the plain checker stays.
 -- Nothing is saved into the place file; without the assets the gray box stays.
 local PropMesh = require(script.Parent.PropMesh)
+local Snow = require(script.Parent.Snow)
 
 local Scenery = {}
 
@@ -77,7 +79,13 @@ function Scenery.start()
 	local market = gray:WaitForChild("Market")
 	dressShop(market:FindFirstChild("DecorationsShop") :: BasePart?, "DecorationsCart")
 	dressShop(market:FindFirstChild("WeaponsShop") :: BasePart?, "WeaponsCart")
-	checkerGround()
+	local ok, snowy = pcall(Snow.start, gray)
+	if not ok then
+		warn("[Scenery] snow failed: " .. tostring(snowy))
+	end
+	if not (ok and snowy) then
+		checkerGround()
+	end
 end
 
 return Scenery

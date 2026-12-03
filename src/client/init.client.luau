@@ -803,7 +803,7 @@ local function decoNear(): boolean
 	end
 	for _, name in { "DecorationsShop", "WeaponsShop" } do
 		local shopPart = market:FindFirstChild(name) :: BasePart?
-		if shopPart then
+		if shopPart and not shopPart:GetAttribute("Closed") then
 			local front = (shopPart.CFrame * CFrame.new(0, 0, -shopPart.Size.Z / 2 - 4)).Position
 			if (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(front.X, 0, front.Z)).Magnitude <= Config.DecorationShopRange then
 				return true

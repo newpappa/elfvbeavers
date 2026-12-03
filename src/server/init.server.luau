@@ -23,6 +23,9 @@ local Leaderboards = require(script.Leaderboards)
 local PlotSigns = require(script.PlotSigns)
 local Analytics = require(script.Analytics)
 local KingBeaver = require(script.KingBeaver)
+local Crowd = require(script.Crowd)
+local Snow = require(script.Snow)
+local AssetLoad = require(script.AssetLoad)
 local Events = require(script.Events)
 
 Analytics.start() -- first, so every join is counted
@@ -31,13 +34,14 @@ Players.PlayerAdded:Connect(Coins.setup)
 for _, player in Players:GetPlayers() do
 	Coins.setup(player)
 end
-TreeMesh.load() -- before any tree is made, so trees get the Blender mesh from the start
-PropMesh.load() -- decorations, clubs, lodge, market carts
+-- before any tree or prop is made, so they get the Blender meshes from the start
+AssetLoad.together({ TreeMesh.load, PropMesh.load, Snow.load })
 Scenery.start()
 Plots.start()
 PlotSigns.start()
 Leaderboards.start()
 Shops.start()
+Crowd.start() -- snow drifts; the Weapons cart opens once a ring on its side does
 Trains.start()
 Beavers.start()
 PlayerBeavers.start()

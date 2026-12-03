@@ -31,3 +31,8 @@ output_path = "src/shared/AssetLibrary"
 [inputs.props]
 path = "art/props/export/*"
 output_path = "src/shared/AssetLibrary"
+
+# The game's own snow look: colour / normal / roughness maps (python3 art/snow/build_snow.py)
+[inputs.snow]
+path = "art/snow/export/*"
+output_path = "src/shared/AssetLibrary"

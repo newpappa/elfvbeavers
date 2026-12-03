@@ -3,11 +3,11 @@
 -- MeshPart named "Visual", picked from the tree's planted size and swapped as it grows.
 -- Stage shapes (tiers, trunk, bare trunk height) come from the generated Shared.TreeShapes.
 -- If the assets aren't uploaded or fail to load, trees stay gray boxes.
-local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Shapes = require(Shared:WaitForChild("TreeShapes"))
+local AssetLoad = require(script.Parent.AssetLoad)
 
 local TreeMesh = {}
 
@@ -29,16 +29,21 @@ end
 function TreeMesh.load()
 	local tex = libraryId("TreePaint.png")
 	texture = tex and ("rbxassetid://" .. tex) or nil
+	local ids = {}
 	for _, stage in Shapes do
-		local id = libraryId(`Tree_{stage.name}.fbx`)
-		if not id then
+		ids[stage.name] = libraryId(`Tree_{stage.name}.fbx`)
+		if not ids[stage.name] then
 			warn("[TreeMesh] no asset id for stage " .. stage.name .. " (run `asphalt sync`)")
-			continue
 		end
-		local ok, res = pcall(InsertService.LoadAsset, InsertService, id)
-		local found = ok and res and res:FindFirstChildWhichIsA("MeshPart", true)
+	end
+	local loaded, failed = AssetLoad.many(ids)
+	for _, stage in Shapes do
+		local res = loaded[stage.name]
+		local found = res and res:FindFirstChildWhichIsA("MeshPart", true)
 		if not found then
-			warn("[TreeMesh] LoadAsset(" .. id .. ") failed: " .. tostring(res))
+			if ids[stage.name] then
+				warn(`[TreeMesh] LoadAsset({ids[stage.name]}) failed: {failed[stage.name] or "no MeshPart"}`)
+			end
 			continue
 		end
 		local mesh = found:Clone()

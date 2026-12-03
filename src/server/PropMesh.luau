@@ -6,10 +6,10 @@
 -- PropMesh.get(name) hands out a fresh copy (a MeshPart, children included) or nil when the
 -- asset isn't loaded, so every caller keeps its gray box fallback. Decorations and clubs are
 -- also published to ReplicatedStorage.PropAssets for the shop's 3D icons.
-local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetLoad = require(script.Parent.AssetLoad)
 
 local PropMesh = {}
 
@@ -55,12 +55,16 @@ function PropMesh.load()
 	local icons = ReplicatedStorage:FindFirstChild("PropAssets") or Instance.new("Folder")
 	icons.Name = "PropAssets"
 	icons:ClearAllChildren()
+	local wanted = {}
 	for _, name in NAMES do
-		local id = idOf(t, name .. ".fbx")
-		local ok, res = pcall(InsertService.LoadAsset, InsertService, id or 0)
-		local root = ok and res and res:FindFirstChild(name, true)
+		wanted[name] = idOf(t, name .. ".fbx")
+	end
+	local loaded, failed = AssetLoad.many(wanted)
+	for _, name in NAMES do
+		local res = loaded[name]
+		local root = res and res:FindFirstChild(name, true)
 		if not (root and root:IsA("MeshPart")) then
-			warn("[PropMesh] couldn't load " .. name .. ": " .. tostring(res))
+			warn("[PropMesh] couldn't load " .. name .. ": " .. tostring(failed[name] or "no MeshPart"))
 			continue
 		end
 		root.Parent = nil

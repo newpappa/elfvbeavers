@@ -48,6 +48,7 @@ PALETTE = {
     "bud":          ("#9CC255", 0.7),
     "bark":         ("#6A4329", 0.9),
     "bark_dark":    ("#3F281A", 0.95),
+    "snow":         ("#F4F8FB", 0.8),   # last, so the other swatches keep their columns
 }
 
 #          name       H   tiers taper crownBase lobes overlap droop  needle         lumpiness
@@ -59,8 +60,10 @@ STAGES = [("Sapling",  3,  3,  0.46, 0.30,     5,   -0.45,  0.04, "needle_young"
           ("Giant",   44,  9,  0.52, 0.23,    11,    0.36,  0.30, "needle_old",   0.13)]
 
 
-def tier(g, zb, zt, r, lobes, droop, twist, rnd, needle, lump, cx=0.0, cy=0.0, apex=None, notch=0.80, min_z=-1e9):
-    """One whorl as a scalloped skirt: drooping branch tips, puffy shoulder, closed underside."""
+def tier(g, zb, zt, r, lobes, droop, twist, rnd, needle, lump, cx=0.0, cy=0.0, apex=None, notch=0.80, min_z=-1e9,
+         snow=True):
+    """One whorl as a scalloped skirt: drooping branch tips, puffy shoulder, closed underside.
+    snow: the upper shoulder (and the top tier's point) wears a snow cap."""
     h = zt - zb
     L = lobes
     n = 2 * L
@@ -82,18 +85,27 @@ def tier(g, zb, zt, r, lobes, droop, twist, rnd, needle, lump, cx=0.0, cy=0.0, a
     U = ring(0.40 * r, 0.34 * r, zb + 0.74 * h, zb + 0.76 * h)
     I = ring(0.50 * r, 0.42 * r, zb + 0.14 * h, zb + 0.18 * h)
 
-    verts = B + S + U + I
+    # snow line: a ring just under the shoulder, so the snow laps a little over the skirt's edge
+    X = [tuple(lerp(b, s_, 0.85) for b, s_ in zip(pb, ps)) for pb, ps in zip(B, S)]
+
+    verts = B + S + U + I + X
     faces = []
-    for a0, a1, mat in ((0, n, needle), (n, 2 * n, needle)):
-        for k in range(n):
-            j = (k + 1) % n
-            faces.append(((a0 + k, a0 + j, a1 + j, a1 + k), mat))
+    # skirt: needles up to the snow line, snow over the shoulder (a few lobes stay bare)
+    srnd = random.Random(int(zb * 1000) + 7 * n)   # own RNG: snow never shifts the tree's shape
+    bare = [srnd.random() < 0.3 for _ in range(n)] if snow else [True] * n
+    for k in range(n):
+        j = (k + 1) % n
+        faces.append(((k, j, 4 * n + j, 4 * n + k), needle))
+        faces.append(((4 * n + k, 4 * n + j, n + j, n + k), needle if bare[k] else "snow"))
+    for k in range(n):
+        j = (k + 1) % n
+        faces.append(((n + k, n + j, 2 * n + j, 2 * n + k), needle if (bare[k] and bare[j]) else "snow"))
     # top: apex point (top tier) or a small cap hidden inside the tier above
     top = (cx, cy, apex if apex is not None else zt)
     verts.append(top)
     ti = len(verts) - 1
     for k in range(n):
-        faces.append(((2 * n + k, 2 * n + (k + 1) % n, ti), needle))
+        faces.append(((2 * n + k, 2 * n + (k + 1) % n, ti), "snow" if snow and apex is not None else needle))
     # underside: rim -> inner ring -> trunk
     for k in range(n):
         j = (k + 1) % n

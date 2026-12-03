@@ -17,6 +17,7 @@ local KingBeaver = {}
 local FACING = Vector3.new(0, 0, -1) -- out of the doorless south side, toward the Decorations cart
 local DESK_FROM_CENTER = 24.7 -- desk centre, studs out from the burrow centre
 local DESK = Vector3.new(8, 3, 3) -- the Blender desk: width, height, depth
+local SPAWN_BESIDE_DESK = 11 -- the elf spawn sits this far to the King's side of the desk
 local KING_BEHIND_DESK = 2.0 -- his feet are this far behind the desk's back edge (art/beaver/build_king.py DESK_BACK)
 -- Santa hat on his head, from the posed head in build_king.py (studs: up, forward)
 local HAT_SCALE = 2.2
@@ -108,15 +109,23 @@ function KingBeaver.start()
 		end
 	end
 	local burrowCenter = (folder:WaitForChild("Burrow") :: BasePart).Position * Vector3.new(1, 0, 1)
-	-- the map's elf spawn pad sat on this side: move it round to the other doorless side
-	-- (elves are placed by Plots.spawnCFrame anyway; this is only where Roblox first drops them)
-	local spawn = workspace.GrayBox:FindFirstChild("ElfSpawn") :: BasePart?
+	local deskAt = burrowCenter + FACING * DESK_FROM_CENTER
+	-- the elf spawn pad goes invisible, beside the King's desk (elves are placed by
+	-- Plots.spawnCFrame anyway; this is only where Roblox first drops them)
+	local spawn = workspace.GrayBox:FindFirstChild("ElfSpawn") :: SpawnLocation?
 	if spawn then
-		local at = burrowCenter - FACING * 26
+		local at = deskAt + FACING:Cross(Vector3.yAxis) * SPAWN_BESIDE_DESK
 		spawn.Position = Vector3.new(at.X, spawn.Position.Y, at.Z)
+		spawn.Transparency = 1
+		spawn.CanCollide = false
+		spawn.CanQuery = false
+		for _, d in spawn:GetChildren() do
+			if d:IsA("Decal") then
+				d.Transparency = 1
+			end
+		end
 	end
 
-	local deskAt = burrowCenter + FACING * DESK_FROM_CENTER
 	local feet = deskAt - FACING * (DESK.Z / 2 + KING_BEHIND_DESK)
 	local king = Instance.new("Model")
 	king.Name = "KingBeaver"

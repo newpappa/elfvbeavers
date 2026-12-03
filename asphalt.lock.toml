@@ -2,6 +2,21 @@
 # It is not intended for manual editing.
 version = 2
 
+[inputs.audio.1f981bc38b95b9245d39d69f20be1c2d76cac6105cbc7580f41f66fd92585369]
+asset_id = 94400284199858
+
+[inputs.audio.301bdbf05d93c5e478bbf3c3c943cc39cbf7bed02bac194bae091d488065da1e]
+asset_id = 91747025754180
+
+[inputs.audio.670ad76b4bb77df6a7f7a8d220a3229d02661b13ee15a6f1ded3570b851a0c01]
+asset_id = 95853170098769
+
+[inputs.audio.9d3708b41f8b8f5f3d8ae3770a17dde8de1b419bd87e3cb3c1db9d2c0225b364]
+asset_id = 110711924014054
+
+[inputs.audio.ee29cf6a4b85163bb8b1bf185326bc46c1e06228ba9266b2bbc3c9683a0f713c]
+asset_id = 134949429716282
+
 [inputs.beaver.44dca9b210c9b51684c3b32fe53827af6353254e6d9ab6a0526617a76a707386]
 asset_id = 127621508804262
 

@@ -26,6 +26,7 @@ local function shopPrompt(shop: BasePart, action: string, text: string): Proximi
 	local p = Instance.new("ProximityPrompt")
 	p.Name = action
 	p:SetAttribute("Action", action)
+	p:SetAttribute("CardLift", 3) -- the point is at cart-wheel height: float its prompt card up to eye level
 	p.ActionText = text
 	p.ObjectText = "Press E"
 	p.KeyboardKeyCode = Enum.KeyCode.E

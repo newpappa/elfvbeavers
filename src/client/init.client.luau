@@ -255,6 +255,20 @@ end)
 
 local Parts = require(script:WaitForChild("UI"):WaitForChild("Parts"))
 local Theme = Parts.Theme
+
+-- mix buses for every sound, and the admin audio mixer (L) once the server says we're an admin
+local SoundGroups = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundGroups"))
+SoundGroups.startRouter()
+do
+	local AudioMixer = require(script:WaitForChild("AudioMixer"))
+	local function maybeMixer()
+		if player:GetAttribute("Admin") == true then
+			AudioMixer.start()
+		end
+	end
+	player:GetAttributeChangedSignal("Admin"):Connect(maybeMixer)
+	maybeMixer()
+end
 local TextService = game:GetService("TextService")
 
 local gui = Instance.new("ScreenGui")
@@ -464,6 +478,7 @@ local eaten = Parts.panel(gui, {
 	ZIndex = 20,
 }, { title = "Oh no!", icon = Theme.item("Beaver"), ribbon = "Red", closable = false, top = 40, ribbonWidth = 260 })
 local popup = eaten.holder
+Parts.trackModal("eaten", popup)
 local popupTitle = label(eaten.inner, {
 	Size = UDim2.new(1, -24, 0, 34),
 	Position = UDim2.fromOffset(12, 12),
@@ -1433,9 +1448,7 @@ do
 		panel.Visible = false
 	end)
 
-	panel:GetPropertyChangedSignal("Visible"):Connect(function()
-		Parts.setModal("bag", panel.Visible)
-	end)
+	Parts.trackModal("bag", panel)
 
 	local function toggleBag()
 		if not bagBtn.Visible then
@@ -1688,6 +1701,7 @@ do
 		ZIndex = 20,
 	}, { title = "King Beaver", icon = Theme.item("Axe"), ribbon = "Gold", closable = false, top = 40, ribbonWidth = 280 })
 	local offer = axe.holder
+	Parts.trackModal("axe", offer)
 	label(axe.inner, {
 		Size = UDim2.new(1, -24, 0, 34),
 		Position = UDim2.fromOffset(12, 12),
@@ -1834,10 +1848,10 @@ do
 		local k = math.clamp(Parts.deviceScale() * 1.1, 0.72, 1)
 		bb.Size = UDim2.fromOffset((w + 24) * k, 84 * k)
 		bb.SizeOffset = Vector2.new(0, 0.2)
-		-- prompt points sit at knee / waist height; float the card up where the camera sees it
-		local at = prompt.Parent
-		local y = if at and at:IsA("Attachment") then at.WorldPosition.Y elseif at and at:IsA("BasePart") then at.Position.Y else 0
-		bb.StudsOffsetWorldSpace = Vector3.new(0, math.max(0, 5 - y), 0)
+		-- a prompt whose point sits low (the shop carts) asks to float its card up where the
+		-- camera sees it; others stay put (lifting the King Beaver's put the card over his face)
+		local lift = prompt:GetAttribute("CardLift")
+		bb.StudsOffsetWorldSpace = Vector3.new(0, if type(lift) == "number" then lift else 0, 0)
 		local card, body = Parts.box(bb, {
 			Size = UDim2.fromOffset(w, 60),
 			Position = UDim2.fromOffset(14 * k, 8 * k),

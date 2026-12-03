@@ -7,6 +7,8 @@
 --   /coins <n>       add n coins (negative takes them away)
 --   /skip            end the current round or break now
 --   /admin           list the commands
+-- Admins also get keys (client side, gated by the player's "Admin" attribute set below):
+--   L                the audio mixer: a volume slider and loudness meter per sound bus
 -- Every command also takes a player name at the end to act on someone else
 -- ("/ftureset newpappax"); without one it acts on you.
 local Players = game:GetService("Players")
@@ -23,7 +25,7 @@ local PlayerBeavers = require(script.Parent.PlayerBeavers)
 
 local Admin = {}
 
-local HELP = "/ftureset · /ftuskip · /coins <n> · /skip  (add a player name to target someone else)"
+local HELP = "/ftureset · /ftuskip · /coins <n> · /skip  (add a player name to target someone else) · L: audio mixer"
 
 function Admin.isAdmin(player: Player): boolean
 	if RunService:IsStudio() then
@@ -118,6 +120,15 @@ end
 local COMMANDS = { "/admin", "/ftureset", "/ftuskip", "/coins", "/skip" }
 
 function Admin.start()
+	-- tell each client whether it's an admin (the audio mixer key checks this)
+	local function flag(player: Player)
+		player:SetAttribute("Admin", Admin.isAdmin(player))
+	end
+	Players.PlayerAdded:Connect(flag)
+	for _, p in Players:GetPlayers() do
+		flag(p)
+	end
+
 	local folder = Instance.new("Folder")
 	folder.Name = "AdminCommands"
 	folder.Parent = TextChatService

@@ -11,6 +11,7 @@ local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 
 local Theme = require(script.Parent.Theme)
+local SoundGroups = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundGroups"))
 
 local Parts = {}
 Parts.Theme = Theme
@@ -74,6 +75,7 @@ function Parts.play(name: string, speed: number?, volume: number?)
 	local proto = soundProto[name]
 	if not proto then
 		proto = new("Sound", { SoundId = id, Volume = 0.5 })
+		SoundGroups.assign(proto, "UI") -- every Parts.play sound is interface sound
 		soundProto[name] = proto
 	end
 	local s = proto:Clone()
@@ -84,6 +86,7 @@ function Parts.play(name: string, speed: number?, volume: number?)
 		s:Destroy()
 	end)
 	s:Play()
+	SoundGroups.log("UI " .. name, s)
 end
 
 ------------------------------------------------------------------------
@@ -821,14 +824,43 @@ function Parts.bindScale(scale: UIScale, mult: number?)
 end
 
 -- full-screen night tint behind menus
--- While a window (shop, bag) is open, hide Roblox's thumbstick and jump button: on tablets
--- they sit over the window's corners and would swallow taps on its buttons.
+-- While a window is open (shop, bag, popups, the mixer):
+--  * hide Roblox's thumbstick and jump button: on tablets they sit over the window's corners
+--    and would swallow taps on its buttons;
+--  * free the mouse: in first person or shift lock it's locked to the screen centre and can't
+--    click anything. A visible TextButton with Modal = true makes Roblox release it.
 local openModals: { [string]: boolean } = {}
+local modalUnlock: TextButton? = nil
 function Parts.setModal(key: string, open: boolean)
 	openModals[key] = if open then true else nil
+	local any = next(openModals) ~= nil
 	pcall(function()
-		game:GetService("GuiService").TouchControlsEnabled = next(openModals) == nil
+		game:GetService("GuiService").TouchControlsEnabled = not any
 	end)
+	if not modalUnlock then
+		local player = game:GetService("Players").LocalPlayer
+		local sg = new("ScreenGui", { Name = "ModalUnlock", ResetOnSpawn = false, DisplayOrder = -1 })
+		modalUnlock = new("TextButton", {
+			Name = "Unlock",
+			Modal = true,
+			Text = "",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(0, 0),
+			Visible = false,
+		}, sg) :: TextButton
+		sg.Parent = player:WaitForChild("PlayerGui")
+	end
+	(modalUnlock :: TextButton).Visible = any
+end
+
+-- setModal whenever `frame` shows or hides
+function Parts.trackModal(key: string, frame: GuiObject)
+	frame:GetPropertyChangedSignal("Visible"):Connect(function()
+		Parts.setModal(key, frame.Visible)
+	end)
+	if frame.Visible then
+		Parts.setModal(key, true)
+	end
 end
 
 function Parts.dim(parent: Instance, zindex: number): (boolean) -> ()

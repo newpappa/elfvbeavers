@@ -146,7 +146,7 @@ local function buy(player: Player, kind: any, id: any)
 	end
 	if kind == "Clubs" then
 		local def = Events.find(Config.Clubs, id)
-		if not def or def.free then
+		if not def or def.free or def.kind == "axe" then -- (the Axe is sold by the King Beaver)
 			return
 		end
 		if not Coins.spend(player, def.price) then

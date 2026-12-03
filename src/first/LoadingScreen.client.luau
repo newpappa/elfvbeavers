@@ -1,4 +1,5 @@
 -- Loading screen (ReplicatedFirst): hides the gray box world until every Blender asset is in.
+-- Kept bare on purpose: the title, the studio name and the bar (no status lines or tips).
 --   1. Covers the screen at once (Roblox's default loading screen is removed).
 --   2. Waits for the game to load and for the server to finish loading the meshes
 --      (ReplicatedStorage attribute AssetsReady, set by server TrainMesh after Tree/Prop/Train).
@@ -72,27 +73,55 @@ local function text(props)
 	return l
 end
 
-text({ Text = "ELF v BEAVERS", Size = UDim2.fromScale(0.8, 0.16), Position = UDim2.fromScale(0.5, 0.3) })
-text({
-	Text = "Grow your tree. Hang the shiny stuff. Bonk the beavers.",
-	TextColor3 = Color3.fromRGB(255, 208, 64),
-	Size = UDim2.fromScale(0.7, 0.05),
-	Position = UDim2.fromScale(0.5, 0.42),
-})
+local titleText = text({ Text = "ELVES vs BEAVERS", Size = UDim2.fromScale(0.8, 0.16), Position = UDim2.fromScale(0.5, 0.36) })
+
+-- the lettered logo (art/ui/build_ui.py) replaces the plain title as soon as it has loaded
+task.spawn(function()
+	local shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared", 15)
+	local lib = shared and shared:WaitForChild("AssetLibrary", 15)
+	local mod = lib and lib:WaitForChild("ui", 15)
+	local ok, ids = pcall(require, mod)
+	local id = ok and type(ids) == "table" and ids["Logo.png"]
+	if not id then
+		return
+	end
+	local logo = Instance.new("ImageLabel")
+	logo.Name = "Logo"
+	logo.BackgroundTransparency = 1
+	logo.Image = id
+	logo.ScaleType = Enum.ScaleType.Fit
+	logo.AnchorPoint = Vector2.new(0.5, 0.5)
+	logo.Size = UDim2.fromScale(0.62, 0.3)
+	logo.Position = UDim2.fromScale(0.5, 0.36)
+	logo.ImageTransparency = 1
+	logo.Parent = bg
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.8
+	scale.Parent = logo
+	pcall(function()
+		ContentProvider:PreloadAsync({ logo })
+	end)
+	if not logo.Parent then
+		return
+	end
+	titleText.Visible = false
+	TweenService:Create(logo, TweenInfo.new(0.25), { ImageTransparency = 0 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end)
 
 -- candy-stripe progress bar in a wooden frame
 local frame = Instance.new("Frame")
 frame.AnchorPoint = Vector2.new(0.5, 0.5)
 frame.Size = UDim2.fromScale(0.5, 0.045)
 frame.Position = UDim2.fromScale(0.5, 0.6)
-frame.BackgroundColor3 = Color3.fromRGB(94, 59, 34)
+frame.BackgroundColor3 = Color3.fromRGB(122, 74, 42)
 frame.Parent = bg
 local fc = Instance.new("UICorner")
 fc.CornerRadius = UDim.new(1, 0)
 fc.Parent = frame
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(58, 34, 18)
-stroke.Thickness = 3
+stroke.Color = Color3.fromRGB(58, 34, 21)
+stroke.Thickness = 4
 stroke.Parent = frame
 local fill = Instance.new("Frame")
 fill.Size = UDim2.fromScale(0, 1)
@@ -113,20 +142,12 @@ end
 stripes.Color = ColorSequence.new(keys)
 stripes.Parent = fill
 
-local status = text({ Text = "Unpacking the market...", Size = UDim2.fromScale(0.6, 0.04), Position = UDim2.fromScale(0.5, 0.68) })
-local TIPS = {
-	"Beavers chew the trunk. Stand under your branches and bonk them!",
-	"Every round your tree survives, it grows taller.",
-	"Decorations pay out every round they hang on a standing tree.",
-	"Trains don't stop for elves. Mind the tracks!",
-	"Lost your tree? Come back as a beaver and drag someone else's home.",
-}
 text({
-	Text = TIPS[rng:NextInteger(1, #TIPS)],
+	Text = "N3ON Games",
 	TextColor3 = Color3.fromRGB(58, 34, 18),
 	TextStrokeTransparency = 1,
-	Size = UDim2.fromScale(0.7, 0.04),
-	Position = UDim2.fromScale(0.5, 0.88),
+	Size = UDim2.fromScale(0.4, 0.04),
+	Position = UDim2.fromScale(0.5, 0.92),
 })
 
 gui.Parent = player:WaitForChild("PlayerGui")
@@ -145,12 +166,9 @@ local snowConn = RunService.RenderStepped:Connect(function(dt)
 end)
 
 local progress = 0
-local function setProgress(p: number, msg: string?)
+local function setProgress(p: number, _msg: string?)
 	progress = math.max(progress, math.clamp(p, 0, 1))
 	TweenService:Create(fill, TweenInfo.new(0.2), { Size = UDim2.fromScale(progress, 1) }):Play()
-	if msg then
-		status.Text = msg
-	end
 end
 
 local function timedOut(): boolean
@@ -200,6 +218,23 @@ if okSnow and type(snowIds) == "table" then
 		end
 	end
 end
+-- and the UI art (coin, ribbons, item renders...), so menus never open with blank pictures
+local uiLib = lib and lib:FindFirstChild("ui")
+local okUi, uiIds = pcall(require, uiLib)
+if okUi and type(uiIds) == "table" then
+	for file, id in uiIds do
+		if (string.match(file, "%.png$") or string.match(file, "%.wav$")) and not seen[id] then
+			seen[id] = true
+			local holder = if string.match(file, "%.wav$") then Instance.new("Sound") else Instance.new("Decal")
+			if holder:IsA("Sound") then
+				holder.SoundId = id
+			else
+				(holder :: Decal).Texture = id
+			end
+			table.insert(list, holder)
+		end
+	end
+end
 local done = 0
 local total = math.max(1, #list)
 local finished = false
@@ -233,6 +268,8 @@ for _, d in bg:GetDescendants() do
 		TweenService:Create(d, fade, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	elseif d:IsA("Frame") then
 		TweenService:Create(d, fade, { BackgroundTransparency = 1 }):Play()
+	elseif d:IsA("ImageLabel") then
+		TweenService:Create(d, fade, { ImageTransparency = 1 }):Play()
 	elseif d:IsA("UIStroke") then
 		TweenService:Create(d, fade, { Transparency = 1 }):Play()
 	end

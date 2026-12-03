@@ -271,11 +271,20 @@ function PlayerBeavers.hit(hitter: any, origin: Vector3, look: Vector3, club: an
 				count += 1
 				local push = dist > 0.1 and d.Unit or flatLook
 				if (character:GetAttribute("FrozenUntil") or 0) > os.clock() then
-					st.hp = 0 -- frozen solid: shatters in one bonk
+					-- frozen solid: one bonk bursts them into ice chunks; they reappear at the burrow
 					unfreeze(character)
-				else
-					st.hp -= 1
+					local show = Fx.shatter(character :: Model)
+					root.Anchored = true
+					character:SetAttribute("BonkGraceUntil", os.clock() + 1.6 + Config.BeaverBonkGrace)
+					letGo(player, st)
+					knockOut(player, st, character :: Model, root, hitter)
+					task.delay(1.7, function() -- just after sendHome moved them
+						root.Anchored = false
+						show()
+					end)
+					continue
 				end
+				st.hp -= 1
 				Fx.pop(root, st.hp <= 0 and "KO!" or "BONK!")
 				character:SetAttribute("BonkGraceUntil", os.clock() + 1.4 + Config.BeaverBonkGrace)
 				Ragdoll.apply(character :: Model, (push * 50 + Vector3.new(0, 40, 0)) * power, 1.4)
@@ -289,19 +298,34 @@ function PlayerBeavers.hit(hitter: any, origin: Vector3, look: Vector3, club: an
 	return count
 end
 
--- Ice Wand on a beaver player: stuck in place for a few seconds; a bonk shatters them.
-function PlayerBeavers.freeze(hitter: any, origin: Vector3, look: Vector3, wand: any): boolean
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	flatLook = flatLook.Magnitude > 0.01 and flatLook.Unit or Vector3.new(0, 0, -1)
-	local best, bestDist, bestSt = nil, wand.range, nil
+-- Beaver players the Ice Wand can freeze right now (Weapons.wandTarget).
+local function freezableRoot(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and (character:GetAttribute("FrozenUntil") or 0) < os.clock() and not character:GetAttribute("Ragdolled") then
+		return root
+	end
+	return nil
+end
+function PlayerBeavers.wandTargets(): { Vector3 }
+	local list = {}
+	for player in states do
+		local root = freezableRoot(player)
+		if root then
+			table.insert(list, root.Position)
+		end
+	end
+	return list
+end
+
+-- Ice Wand on a beaver player (the one at `at`): stuck in place for a few seconds; a bonk shatters them.
+function PlayerBeavers.freeze(hitter: any, at: Vector3, wand: any): boolean
+	local best, bestSt = nil, nil
 	for player, st in states do
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and (character:GetAttribute("FrozenUntil") or 0) < os.clock() then
-			local d = Vector3.new(root.Position.X - origin.X, 0, root.Position.Z - origin.Z)
-			if d.Magnitude < bestDist and (d.Magnitude < 4 or d.Unit:Dot(flatLook) > 0.85) then
-				best, bestDist, bestSt = player, d.Magnitude, st
-			end
+		local root = freezableRoot(player)
+		if root and (root.Position - at).Magnitude < 0.5 then
+			best, bestSt = player, st
+			break
 		end
 	end
 	if not best then

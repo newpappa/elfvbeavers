@@ -18,9 +18,10 @@ local Fx = require(script.Parent.Fx)
 local Weapons = {}
 
 -- Effects are wired up from init (they live in modules that would make require cycles here):
---   hit(hitter, origin, look, def) -> number hit     freeze(hitter, origin, look, def) -> bool
+--   hit(hitter, origin, look, def) -> number hit     freeze(hitter, at, def) -> bool (the target at `at`)
 --   blast(hitter, pos, radius) -> number             coal(player) -> bool    chop(player) -> bool
-local handlers: { [string]: { (...any) -> any } } = { hit = {}, freeze = {}, blast = {}, coal = {}, chop = {} }
+--   targets(hitter) -> { Vector3 }  everything the Ice Wand can freeze right now (its body centre)
+local handlers: { [string]: { (...any) -> any } } = { hit = {}, freeze = {}, blast = {}, coal = {}, chop = {}, targets = {} }
 
 function Weapons.on(kind: string, handler: (...any) -> any)
 	table.insert(handlers[kind], handler)
@@ -134,6 +135,84 @@ local function iceBolt(from: Vector3, to: Vector3)
 	end)
 end
 
+-- Ice Wand aim (forgiving): of everything freezable within reach of the player, the one
+-- closest to the clicked / tapped ray, allowing a miss of WAND_SLACK studs plus WAND_SPREAD
+-- per stud of distance from the camera. Clicking the ground beside a beaver counts too.
+local WAND_SLACK = 4
+local WAND_SPREAD = 0.12
+local WAND_REACH = 1.35 -- share of def.range: a bit more than the listed range
+local function wandTarget(player: Player, from: Vector3, rayOrigin: Vector3, rayDir: Vector3, def: any): Vector3?
+	local reach = def.range * WAND_REACH
+	local best, bestScore = nil, math.huge
+	for _, h in handlers.targets do
+		local ok, list = pcall(h, player)
+		if ok and typeof(list) == "table" then
+			for _, pos in list do
+				local flatDist = Vector3.new(pos.X - from.X, 0, pos.Z - from.Z).Magnitude
+				local along = (pos - rayOrigin):Dot(rayDir)
+				if flatDist <= reach and along > 0 then
+					local miss = (pos - (rayOrigin + rayDir * along)).Magnitude
+					local slack = WAND_SLACK + WAND_SPREAD * along
+					if miss <= slack and miss / slack < bestScore then
+						best, bestScore = pos, miss / slack
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Fired from the client when an equipped Ice Wand is clicked / tapped.
+local lastWand: { [Player]: number } = {}
+local function fireWand(player: Player, rayOrigin: any, rayDir: any)
+	if typeof(rayOrigin) ~= "Vector3" or typeof(rayDir) ~= "Vector3" or rayDir.Magnitude < 0.01 then
+		return
+	end
+	rayDir = rayDir.Unit
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	local root = rootOf(player)
+	if not tool or tool:GetAttribute("Kind") ~= "wand" or not root or character:GetAttribute("Ragdolled") then
+		return
+	end
+	local def = Weapons.def(tool:GetAttribute("ClubId"))
+	if os.clock() - (lastWand[player] or 0) < (def.cooldown or 0.5) then
+		return
+	end
+	lastWand[player] = os.clock()
+	-- the camera can be anywhere near the player, never far away
+	if (rayOrigin - root.Position).Magnitude > 80 then
+		rayOrigin = root.Position + Vector3.new(0, 4, 0)
+	end
+	Weapons.swingAnim(tool)
+	local from = root.Position + Vector3.new(0, 1, 0)
+	local at = wandTarget(player, root.Position, rayOrigin, rayDir, def)
+	if at then
+		-- face the shot
+		local flatTo = Vector3.new(at.X, root.Position.Y, at.Z)
+		if (flatTo - root.Position).Magnitude > 0.5 then
+			root.CFrame = CFrame.lookAt(root.Position, flatTo)
+		end
+		iceBolt(from, at)
+		call("freeze", player, at, def)
+	else
+		-- a miss: the bolt flies off toward where you clicked
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character :: Instance }
+		local hit = workspace:Raycast(rayOrigin, rayDir * 300, params)
+		local to = hit and hit.Position or rayOrigin + rayDir * 300
+		local dir = to - from
+		iceBolt(from, from + (if dir.Magnitude > 0.1 then dir.Unit else root.CFrame.LookVector) * math.min(dir.Magnitude, def.range))
+	end
+	useUp(player, tool, def) -- every shot costs a charge
+end
+Remotes.WandFire.OnServerEvent:Connect(fireWand)
+Players.PlayerRemoving:Connect(function(player)
+	lastWand[player] = nil
+end)
+
 local function dropBomb(player: Player, def: any, at: Vector3)
 	local bomb = PropMesh.get("TimeBomb") or Instance.new("Part")
 	if bomb:IsA("Part") then
@@ -186,10 +265,7 @@ local function activate(player: Player, tool: Tool, def: any)
 			useUp(player, tool, def)
 		end
 	elseif def.kind == "wand" then
-		Weapons.swingAnim(tool)
-		iceBolt(root.Position + look * 2, root.Position + look * def.range * 0.5)
-		call("freeze", player, root.Position, look, def)
-		useUp(player, tool, def) -- every shot costs a charge
+		return -- aimed with the mouse / a tap: the client sends WandFire (fireWand above)
 	elseif def.kind == "bomb" then
 		dropBomb(player, def, Vector3.new(root.Position.X, 0, root.Position.Z) + look * 3)
 		useUp(player, tool, def)
@@ -205,8 +281,7 @@ local function activate(player: Player, tool: Tool, def: any)
 		tool.Parent = player:FindFirstChildOfClass("Backpack") -- put it away: you're about to carry a tree
 		local _, ok = call("chop", player)
 		if ok then
-			useUp(player, tool, def)
-			toast(player, "Carry it to the King Beaver on the burrow to sell it!")
+			useUp(player, tool, def) -- (chevrons lead the log to the King: KingBeaver)
 		else
 			toast(player, "Stand next to your own tree to chop it down")
 		end
@@ -223,7 +298,7 @@ function Weapons.makeClub(def: any): Tool
 		tool:SetAttribute("Uses", uses)
 	end
 	label(tool, def)
-	tool.ToolTip = def.blurb or def.name
+	tool.ToolTip = ""
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
 	tool.Grip = (grips(def))

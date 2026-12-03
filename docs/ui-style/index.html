@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frost &amp; Timber UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE an art-direction sheet for a kids' winter game, version 2
+   IDEA a painted timber-and-snow kit, checked against what Grow a Garden, Pet Simulator 99 and 99 Nights actually ship
+   PICTURE the shop open over a dimmed round, then the bare in-round HUD
+   COLOUR frost white, timber with painted grain, bark outlines; rarity colours carry the item cards
+   TYPE Fredoka for all live text (FredokaOne in Roblox), titles baked as lettered images; Nunito for page prose
+   LAYOUT title strip, two full-width scenes, then what changed, kit, layout, motion, build plan */
+:root{color-scheme:light;--bg:#eef5fb;--ink:#2a190f;--soft:#6b5546;--line:#d7e3ee;--bark:#3a2215;--plank:#b9783f;--plank2:#d9995a;--snow:#fffbf4;--green:#2e9e5b;--green2:#1c6b3b;--red:#e2403a;--red2:#9e2420;--gold:#ffc93c;--gold2:#c98a0b;--night:#142235;--com:#8fa3b5;--rare:#3b8fe0;--epic:#a24fd6;--leg:#f2a213;
+--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='60'%3E%3Cg fill='none' stroke='%237a4520' stroke-opacity='.35' stroke-width='1.6'%3E%3Cpath d='M0 9 C40 5 80 13 120 8 S200 4 240 9'/%3E%3Cpath d='M0 24 C30 28 70 20 110 25 S190 30 240 23'/%3E%3Cpath d='M0 41 C50 37 90 45 140 40 S210 36 240 42'/%3E%3Cpath d='M0 53 C40 56 100 50 150 54 S220 57 240 52'/%3E%3Cellipse cx='170' cy='31' rx='9' ry='3.5'/%3E%3Cellipse cx='170' cy='31' rx='4' ry='1.4'/%3E%3C/g%3E%3C/svg%3E");
+--flakes:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg stroke='%23b9d6ec' stroke-width='2' stroke-linecap='round' opacity='.55'%3E%3Cpath d='M20 12v16M12 20h16M14 14l12 12M26 14L14 26'/%3E%3Cpath d='M66 58v12M60 64h12M62 60l8 8M70 60l-8 8'/%3E%3C/g%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;font-weight:600;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:14px}
+h3{font-size:20px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--bark);color:var(--snow)}
+.top .lede{color:#f1dcc6;font-size:17px;max-width:66ch;margin-top:12px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 22px}
+.nav a{color:var(--gold);text-decoration:none;font-weight:800}
+.nav a:hover{text-decoration:underline}
+.nav a:focus-visible,.copy:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.cap{font-size:14px;color:#d9c3ad;margin:10px 0 26px}
+/* ---- stroked game text: a stroked copy behind a filled copy ---- */
+.gt{position:relative;display:inline-block;font-family:Fredoka,sans-serif;font-weight:700;line-height:1;white-space:nowrap}
+.gt::before{content:attr(data-t);position:absolute;inset:0;-webkit-text-stroke:var(--sw,.2em) var(--sc,var(--bark));color:var(--sc,var(--bark));z-index:0;transform:translateY(.06em)}
+.gt span{position:relative;z-index:1;background:var(--fill,linear-gradient(#fff,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
+.goldfill{--fill:linear-gradient(#fff6c2 10%,#ffd23f 45%,#f39a12 90%)}
+/* ---- scenes ---- */
+.scene{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;container-type:inline-size;background:#cfe3f3}
+.scene>svg.bg{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;inset:0;font-size:1.25cqw}
+.dim{position:absolute;inset:0;background:rgba(20,34,53,.42)}
+.rbx{position:absolute;left:1.2em;top:.9em;display:flex;gap:.6em}
+.rbx i{width:3em;height:3em;border-radius:.75em;background:rgba(18,22,30,.5)}
+.cur{position:absolute;left:1.3em;top:4.9em;display:grid;gap:.35em}
+.cur div{display:flex;align-items:center;gap:.35em}
+.cur svg{width:3.3em;height:3.3em;filter:drop-shadow(0 .15em 0 rgba(42,25,15,.45))}
+.cur .gt{font-size:2.1em;--sw:.22em}
+.cur .sm svg{width:2.4em;height:2.4em}
+.cur .sm .gt{font-size:1.5em}
+.dock{position:absolute;left:1.1em;top:39%;display:grid;gap:1.3em}
+.dk{position:relative;width:6em;display:grid;justify-items:center}
+.dk svg{width:5.6em;height:5.6em;filter:drop-shadow(0 .2em 0 rgba(42,25,15,.4))}
+.dk .tag{margin-top:-.7em;background:var(--plank) var(--grain);background-size:12em 3em;border-radius:.35em .5em .4em .45em;box-shadow:0 0 0 .18em var(--bark);padding:.1em .6em .2em;transform:rotate(-3deg)}
+.dk:nth-child(2) .tag{transform:rotate(2deg)}
+.dk .tag .gt{font-size:1.15em;--sw:.2em}
+.key{position:absolute;right:-.2em;top:.2em;width:1.9em;height:1.9em;border-radius:.45em;background:var(--snow);box-shadow:0 0 0 .16em var(--bark),0 .2em 0 .16em rgba(42,25,15,.4);display:grid;place-items:center;font:700 1.05em Fredoka;color:var(--bark)}
+.bdg{position:absolute;right:-.3em;bottom:2.4em;min-width:2.1em;height:2.1em;border-radius:1.1em;background:var(--red);box-shadow:0 0 0 .18em var(--bark);display:grid;place-items:center;padding:0 .35em}
+.bdg .gt{font-size:1.1em;--sw:.22em;--sc:var(--red2)}
+.timer{position:absolute;left:50%;top:0;transform:translateX(-50%);width:12em}
+.timer svg{width:100%;display:block;overflow:visible}
+.timer .gt{position:absolute;left:0;right:0;top:1.05em;text-align:center;font-size:2.4em;--sw:.18em}
+.timer .gt span{display:inline}
+/* shop panel */
+.shop{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);width:58em}
+.frame{position:relative;background:var(--plank) var(--grain);background-size:20em 5em;border-radius:1.5em 1.2em 1.4em 1.3em;box-shadow:0 0 0 .3em var(--bark),0 .7em 0 .3em rgba(20,12,6,.45),inset 0 .3em 0 rgba(255,255,255,.28),inset 0 -.45em 0 rgba(90,50,20,.45);padding:2.6em 1.1em 1.1em}
+.inner{background:var(--snow) var(--flakes);background-size:7em;border-radius:.9em;box-shadow:0 0 0 .22em var(--bark),inset 0 .4em 0 rgba(156,198,230,.35);padding:1.1em}
+.plaque{position:absolute;left:-1.2em;top:-2.3em;display:flex;align-items:center;transform:rotate(-4deg);z-index:3}
+.plaque svg{width:6.2em;height:6.2em;margin-right:-1.4em;position:relative;z-index:2;filter:drop-shadow(0 .2em 0 rgba(42,25,15,.45))}
+.plaque .rib{background:linear-gradient(#ff6a5e,var(--red) 60%,#c42d27);border-radius:.6em;box-shadow:0 0 0 .26em var(--bark),0 .4em 0 .26em rgba(42,25,15,.4),inset 0 .25em 0 rgba(255,255,255,.35);padding:.35em 1.1em .45em 1.8em}
+.plaque .gt{font-size:2.7em;--sw:.16em;--sc:var(--red2)}
+.tabs{position:absolute;right:5.2em;top:-1.15em;display:flex;gap:.5em;z-index:2}
+.tab{padding:.4em 1em .9em;border-radius:.7em .7em 0 0;background:var(--plank2) var(--grain);background-size:14em 3.5em;box-shadow:0 0 0 .2em var(--bark)}
+.tab .gt{font-size:1.3em;--sw:.2em}
+.tab.on{background:var(--snow);transform:translateY(-.35em)}
+.tab.on .gt{--fill:linear-gradient(var(--bark),var(--bark));--sw:0em}
+.tab.on .gt::before{display:none}
+.x{position:absolute;right:-1.1em;top:-1.3em;width:4em;height:4em;border-radius:1em;background:linear-gradient(#ff7a6e,var(--red) 60%);box-shadow:inset 0 -.4em 0 var(--red2),inset 0 .2em 0 rgba(255,255,255,.4),0 0 0 .26em var(--bark),0 .4em 0 .26em rgba(42,25,15,.4);display:grid;place-items:center;z-index:4}
+.x svg{width:55%;height:55%}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:1em}
+.it{position:relative;background:#fff;border-radius:.9em;box-shadow:0 0 0 .2em var(--bark),0 .35em 0 .2em rgba(42,25,15,.25);overflow:hidden;text-align:center}
+.it .rar{background:var(--r);padding:.3em 0 .35em}
+.it .rar .gt{font-size:1.05em;--sw:.22em;--sc:color-mix(in srgb,var(--r),#000 45%)}
+.it .art{height:9.4em;display:grid;place-items:center;background:radial-gradient(circle at 50% 55%,color-mix(in srgb,var(--r),#fff 55%) 0,transparent 62%)}
+.it .art svg{width:7.6em;height:7.6em;filter:drop-shadow(0 .25em 0 rgba(42,25,15,.3))}
+.it .nm{font:700 1.35em/1.1 Fredoka;color:var(--ink)}
+.it .st{font:800 1em Nunito;color:var(--soft);margin:.1em 0 .4em}
+.it .pr{display:flex;justify-content:center;align-items:center;gap:.25em;background:#f4ebe0;padding:.35em 0 .45em;border-top:.16em solid #e2d3c1}
+.it .pr svg{width:1.8em;height:1.8em}
+.it .pr .gt{font-size:1.45em;--sw:.2em}
+.it.c{--r:var(--com)}.it.r{--r:var(--rare)}.it.e{--r:var(--epic)}.it.l{--r:var(--leg)}
+.it.sel{box-shadow:0 0 0 .2em var(--bark),0 0 0 .55em var(--gold),0 .35em 0 .55em rgba(42,25,15,.25);transform:translateY(-.3em) rotate(-1deg)}
+.shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 48%,transparent 60%);transform:translateX(-120%);animation:sh 3.2s ease-in-out infinite;pointer-events:none}
+@keyframes sh{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.stamp{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) rotate(-14deg);border:.25em solid var(--green2);border-radius:.5em;padding:.1em .6em;font:700 1.6em Fredoka;color:var(--green2);background:rgba(255,255,255,.8)}
+.it.lock .art svg{filter:grayscale(1) brightness(.55) opacity(.6)}
+.lk{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:3.4em;height:3.4em}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:1.1em;gap:1em}
+.foot .ds{font:800 1.25em/1.3 Nunito;color:var(--soft)}
+.foot .ds b{color:var(--ink)}
+.buy{position:relative;display:flex;align-items:center;gap:.4em;height:3.9em;padding:0 1.6em;border-radius:1em;background:linear-gradient(#63d68d,var(--green) 60%);box-shadow:inset 0 -.5em 0 var(--green2),inset 0 .22em 0 rgba(255,255,255,.45),0 0 0 .26em var(--bark),0 .45em 0 .26em rgba(42,25,15,.35);overflow:hidden}
+.buy .gt{font-size:2em;--sw:.17em;--sc:var(--green2)}
+.buy svg{width:2.4em;height:2.4em}
+/* round scene */
+.alert{position:absolute;left:50%;top:9.6em;transform:translateX(-50%) rotate(-2deg);width:30em}
+.alert svg{width:100%;display:block}
+.alert .gt{position:absolute;left:0;right:0;top:1.05em;text-align:center;font-size:2.5em;--sw:.17em;--sc:var(--red2)}
+.alert .gt span{display:inline}
+.pt{position:absolute;left:50%;top:17.6em;transform:translateX(-50%);display:flex;align-items:center;gap:.5em}
+.pt svg{width:3.4em;height:3.4em;transform:rotate(38deg);filter:drop-shadow(0 .2em 0 rgba(42,25,15,.4))}
+.pt .gt{font-size:1.6em;--sw:.2em}
+.note{position:absolute;right:1.4em;top:4.8em;width:17em;transform:rotate(1.5deg);background:#fffdf6;border-radius:.3em;box-shadow:0 .4em .2em -.1em rgba(42,25,15,.3);padding:1.5em 1.1em 1em}
+.note::before{content:"";position:absolute;left:50%;top:-.6em;width:5em;height:1.6em;transform:translateX(-50%) rotate(-3deg);background:rgba(226,64,58,.75)}
+.note .h{font:700 1.2em Fredoka;color:var(--red2)}
+.note .b{font:800 1.3em/1.25 Nunito;color:var(--ink);margin:.15em 0 .5em}
+.dots{display:flex;gap:.5em}
+.dots svg{width:2.4em;height:2.4em}
+.toast{position:absolute;left:50%;bottom:7.2em;transform:translateX(-50%);display:flex;align-items:center;gap:.4em;background:rgba(20,34,53,.72);border-radius:2em;padding:.4em 1.2em .4em .5em}
+.toast svg{width:2.4em;height:2.4em}
+.toast .gt{font-size:1.4em;--sw:.2em;--sc:#142235}
+.hotbar{position:absolute;left:50%;bottom:1.2em;transform:translateX(-50%);display:flex;gap:.5em}
+.hotbar i{width:4.6em;height:4.6em;border-radius:.6em;background:rgba(18,22,30,.45);border:.15em solid rgba(255,255,255,.25)}
+/* page bands */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 0 0 2px var(--line)}
+.find{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:16px}
+.find .card h3{font-size:19px}
+.find .card p{margin:0;font-size:15.5px}
+.find small{display:block;margin-top:8px;color:var(--soft);font-size:13.5px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Fredoka;font-size:16px;background:#f7efe6}
+td:first-child{font-weight:800}
+.scroll{overflow-x:auto}
+.sw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.sw{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chip{border-radius:14px;overflow:hidden;box-shadow:0 0 0 2px var(--line);background:#fff}
+.chip i{display:block;height:56px}
+.chip div{padding:8px 10px 10px;font-size:14px;line-height:1.35}
+.chip b{display:block;font-size:15px}
+.chip code{font-size:13px;color:var(--soft)}
+pre{overflow-x:auto;background:var(--night);color:#e6eef7;border-radius:12px;padding:16px 18px;font:13.5px/1.5 ui-monospace,Menlo,monospace;margin:0}
+pre .c{color:#8fb0cf}
+pre .k{color:#ffc93c}
+.copy{float:right;font:800 14px Nunito;background:var(--gold);color:var(--bark);border:0;border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;box-shadow:inset 0 -3px 0 var(--gold2)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.steps li{counter-increment:s;background:#fff;border-radius:14px;padding:14px 16px 14px 58px;position:relative;box-shadow:0 0 0 2px var(--line)}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:13px;width:30px;height:30px;border-radius:9px;background:var(--plank);color:#fff;font:700 17px/30px Fredoka;text-align:center;box-shadow:inset 0 -3px 0 #8e5629}
+.src a{color:#7a3d12}
+.end{background:var(--bark);color:#f1dcc6}
+ul.tight{margin:0;padding-left:20px}
+ul.tight li{margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){.shine{animation:none;display:none}}
+@media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="coin" viewBox="0 0 64 64"><circle cx="32" cy="34" r="27" fill="#3a2215"/><circle cx="32" cy="33" r="24" fill="#c98a0b"/><circle cx="32" cy="30" r="22" fill="#ffc93c"/><circle cx="32" cy="30" r="15" fill="none" stroke="#f0a91a" stroke-width="3"/><g stroke="#c98a0b" stroke-width="3.4" stroke-linecap="round"><path d="M32 20v20M23.3 25l17.4 10M23.3 35l17.4-10"/></g><path d="M14 24a19 19 0 0 1 11-11" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".85"/></symbol>
+  <symbol id="orn" viewBox="0 0 100 100"><rect x="40" y="6" width="20" height="16" rx="4" fill="#ffc93c" stroke="#3a2215" stroke-width="4"/><path d="M44 10h12" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/><circle cx="50" cy="58" r="36" fill="currentColor" stroke="#3a2215" stroke-width="4.5"/><path d="M16 66a36 36 0 0 0 68 0a40 30 0 0 1-68 0z" fill="#000" opacity=".22"/><path d="M18 52q32 14 64 0" stroke="#fff" stroke-width="6" fill="none" opacity=".55"/><ellipse cx="34" cy="40" rx="9" ry="6" fill="#fff" transform="rotate(-35 34 40)" opacity=".9"/><circle cx="46" cy="33" r="2.6" fill="#fff"/></symbol>
+  <symbol id="cane" viewBox="0 0 100 100"><path d="M64 90V36a16 16 0 0 0-32 0" fill="none" stroke="#3a2215" stroke-width="22" stroke-linecap="round"/><path d="M64 90V36a16 16 0 0 0-32 0" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/><path d="M64 90V36a16 16 0 0 0-32 0" fill="none" stroke="#e2403a" stroke-width="14" stroke-dasharray="8 9"/></symbol>
+  <symbol id="star" viewBox="0 0 100 100"><path d="M50 6l12 27 29 3-22 20 6 29-25-15-25 15 6-29L9 36l29-3z" fill="#ffc93c" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M50 22l6 14" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/></symbol>
+  <symbol id="sleigh" viewBox="0 0 100 100"><path d="M12 80h70q10 0 12-8" fill="none" stroke="#3a2215" stroke-width="11" stroke-linecap="round"/><path d="M12 80h70q10 0 12-8" fill="none" stroke="#ffc93c" stroke-width="5" stroke-linecap="round"/><path d="M20 30h58q6 0 6 6l-6 30H24z" fill="#e2403a" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M26 38h50" stroke="#fff" stroke-width="5" opacity=".5" stroke-linecap="round"/><path d="M30 68v12M70 68v12" stroke="#3a2215" stroke-width="5"/><circle cx="38" cy="22" r="11" fill="#2e9e5b" stroke="#3a2215" stroke-width="4.5"/><rect x="50" y="12" width="20" height="20" rx="3" fill="#ffc93c" stroke="#3a2215" stroke-width="4.5"/><path d="M60 12v20" stroke="#e2403a" stroke-width="4"/></symbol>
+  <symbol id="sack" viewBox="0 0 100 100"><path d="M34 26q16-10 32 0l-6 8H40z" fill="#c98a0b" stroke="#3a2215" stroke-width="4.5" stroke-linejoin="round"/><path d="M40 32h20q28 16 24 44q-3 16-34 16T16 76q-4-28 24-44z" fill="#b9783f" stroke="#3a2215" stroke-width="4.5" stroke-linejoin="round"/><path d="M28 56q8-14 18-16" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".45"/><path d="M38 34q12 6 24 0" stroke="#e2403a" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="72" cy="78" r="9" fill="#2e9e5b" stroke="#3a2215" stroke-width="4"/></symbol>
+  <symbol id="lock" viewBox="0 0 64 64"><path d="M20 30v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#3a2215" stroke-width="10"/><path d="M20 30v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#d8d2cc" stroke-width="4"/><rect x="12" y="28" width="40" height="30" rx="7" fill="#ffc93c" stroke="#3a2215" stroke-width="4.5"/><circle cx="32" cy="41" r="4" fill="#3a2215"/><path d="M32 44v6" stroke="#3a2215" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="xx" viewBox="0 0 64 64"><path d="M16 16l32 32M48 16L16 48" stroke="#9e2420" stroke-width="16" stroke-linecap="round"/><path d="M16 16l32 32M48 16L16 48" stroke="#fff" stroke-width="9" stroke-linecap="round"/></symbol>
+  <symbol id="arrow" viewBox="0 0 64 64"><path d="M32 6L56 38H42v20H22V38H8z" fill="#e2403a" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M32 14L46 32" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".6"/></symbol>
+  <symbol id="tree" viewBox="0 0 200 300"><rect x="90" y="250" width="20" height="40" fill="#6b4a2e"/><path d="M100 10L170 140H135L190 250H10L65 140H30Z" fill="#1f6b45"/><path d="M100 10L170 140H135L190 250H100Z" fill="#185638"/><path d="M100 10L128 62H72Z M48 150Q100 170 152 150L146 162Q100 182 54 162Z" fill="#fff"/></symbol>
+ </defs>
+</svg>
+
+<header class="band top">
+ <div class="wrap">
+  <h1>Elves vs Beavers: Frost &amp; Timber UI, version 2</h1>
+  <p class="lede">The first version looked AI-made. So I compared it with screenshots of Grow a Garden, Pet Simulator 99 and 99 Nights in the Forest. The top games keep the in-round HUD small, draw items as full-colour pictures, give panels real texture, and put the boldest art into menus. This version follows them.</p>
+  <nav class="nav" aria-label="Sections"><a href="#changed">What changed</a><a href="#kit">Colours &amp; kit</a><a href="#layout">Layout</a><a href="#motion">Motion</a><a href="#build">Build plan</a><a href="#sources">Sources</a></nav>
+
+  <div class="scene" role="img" aria-label="Ornament shop open over a dimmed round: a timber frame with painted grain, a tilted red title ribbon with a candy cane breaking the corner, wooden tabs, four ornament cards coloured by rarity, one owned, one locked, a gold-glow selected card and a green Buy button">
+   <svg class="bg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="1600" height="900" fill="#a9d3f0"/><path d="M0 520Q300 450 620 500T1250 470T1600 500V900H0Z" fill="#cfe2f2"/><path d="M0 640Q400 560 820 610T1600 590V900H0Z" fill="#f7fbff"/><use href="#tree" x="1240" y="380" width="200" height="300"/><use href="#tree" x="180" y="420" width="160" height="240"/><use href="#tree" x="1430" y="430" width="120" height="180" opacity=".6"/></svg>
+   <div class="hud">
+    <div class="rbx"><i></i><i></i></div>
+    <div class="cur"><div><svg><use href="#coin"/></svg><b class="gt goldfill" data-t="1,250"><span>1,250</span></b></div></div>
+    <div class="dim"></div>
+    <div class="shop">
+     <div class="frame">
+      <div class="plaque"><svg><use href="#cane"/></svg><div class="rib"><b class="gt" data-t="Ornament Shop"><span>Ornament Shop</span></b></div></div>
+      <div class="tabs"><div class="tab on"><b class="gt" data-t="Ornaments"><span>Ornaments</span></b></div><div class="tab"><b class="gt" data-t="Clubs"><span>Clubs</span></b></div><div class="tab"><b class="gt" data-t="Axes"><span>Axes</span></b></div></div>
+      <div class="x"><svg><use href="#xx"/></svg></div>
+      <div class="inner">
+       <div class="cards">
+        <div class="it c"><div class="rar"><b class="gt" data-t="Common"><span>Common</span></b></div><div class="art" style="color:#e2403a"><svg><use href="#orn"/></svg></div><div class="stamp">Owned</div><div class="nm">Red Bulb</div><div class="st">+1 tree joy</div><div class="pr"><svg><use href="#coin"/></svg><b class="gt" data-t="25"><span>25</span></b></div></div>
+        <div class="it r"><div class="rar"><b class="gt" data-t="Rare"><span>Rare</span></b></div><div class="art"><svg><use href="#cane"/></svg></div><div class="nm">Candy Cane</div><div class="st">+3 tree joy</div><div class="pr"><svg><use href="#coin"/></svg><b class="gt" data-t="120"><span>120</span></b></div></div>
+        <div class="it l sel"><div class="rar"><b class="gt" data-t="Legendary"><span>Legendary</span></b></div><div class="art"><svg><use href="#star"/></svg></div><div class="nm">Tree Topper</div><div class="st">Beavers chew 30% slower</div><div class="pr"><svg><use href="#coin"/></svg><b class="gt goldfill" data-t="900"><span>900</span></b></div><div class="shine"></div></div>
+        <div class="it e lock"><div class="rar"><b class="gt" data-t="Epic"><span>Epic</span></b></div><div class="art" style="color:#a24fd6"><svg><use href="#orn"/></svg></div><svg class="lk"><use href="#lock"/></svg><div class="nm">Frost Orb</div><div class="st">Unlocks at level 5</div><div class="pr"><svg><use href="#coin"/></svg><b class="gt" data-t="400"><span>400</span></b></div></div>
+       </div>
+       <div class="foot"><div class="ds"><b>Tree Topper.</b> Hang it last. While it's up, beavers chew your tree 30% slower.</div><div class="buy"><svg><use href="#coin"/></svg><b class="gt" data-t="Buy 900"><span>Buy 900</span></b><div class="shine" style="animation-delay:1.2s"></div></div></div>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <p class="cap">Shop open. The world dims behind it and the HUD steps back. All numbers and item stats are samples.</p>
+
+  <div class="scene" role="img" aria-label="Normal play: small coin count top left, two illustrated menu icons with key hints on the left, a small hanging timer, a red ribbon alert reading Catch the thief with a pointer arrow and distance, a taped paper goal note at top right, and a small toast above the hotbar">
+   <svg class="bg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="1600" height="900" fill="#9ccbed"/><path d="M0 520Q300 450 620 500T1250 470T1600 500V900H0Z" fill="#cfe2f2"/><g opacity=".6"><use href="#tree" x="130" y="380" width="110" height="165"/><use href="#tree" x="1360" y="370" width="100" height="150"/></g><path d="M0 640Q400 560 820 610T1600 590V900H0Z" fill="#f7fbff"/><use href="#tree" x="1080" y="420" width="190" height="285"/><use href="#tree" x="420" y="470" width="150" height="225"/><ellipse cx="1175" cy="702" rx="100" ry="12" fill="#c4dbee"/><ellipse cx="495" cy="692" rx="80" ry="10" fill="#c4dbee"/></svg>
+   <div class="hud">
+    <div class="rbx"><i></i><i></i></div>
+    <div class="cur"><div><svg><use href="#coin"/></svg><b class="gt goldfill" data-t="1,250"><span>1,250</span></b></div><div class="sm"><svg style="color:#e2403a"><use href="#orn"/></svg><b class="gt" data-t="3 / 8"><span>3 / 8</span></b></div></div>
+    <div class="dock">
+     <div class="dk"><svg><use href="#sleigh"/></svg><div class="tag"><b class="gt" data-t="Shop"><span>Shop</span></b></div><div class="key">G</div></div>
+     <div class="dk"><svg><use href="#sack"/></svg><div class="tag"><b class="gt" data-t="Bag"><span>Bag</span></b></div><div class="key">B</div><div class="bdg"><b class="gt" data-t="3"><span>3</span></b></div></div>
+    </div>
+    <div class="timer"><svg viewBox="0 0 240 130" aria-hidden="true"><path d="M66 0V40M174 0V40" stroke="#6b4a2e" stroke-width="5"/><path d="M14 44Q12 36 22 34L218 32Q230 33 228 44L224 108Q222 120 210 120L30 122Q18 121 17 110Z" fill="#3a2215"/><path d="M20 44Q19 39 26 38L214 37Q222 38 221 45L218 104Q217 112 208 112L32 114Q24 113 23 106Z" fill="#b9783f"/><path d="M28 58C80 54 150 64 214 56M26 84C90 90 150 78 216 86M30 102C90 98 160 106 212 100" stroke="#7a4520" stroke-opacity=".4" stroke-width="2.4" fill="none"/><path d="M8 42Q10 26 30 30Q44 16 64 28Q84 18 100 30Q122 14 142 28Q162 18 178 30Q198 18 214 30Q236 26 234 42Q180 52 120 46Q60 52 8 42Z" fill="#fff" stroke="#3a2215" stroke-width="4" stroke-linejoin="round"/><path d="M40 48q4 10 0 16M190 47q3 7 0 12" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><b class="gt" data-t="2:41"><span>2:41</span></b></div>
+    <div class="alert"><svg viewBox="0 0 400 110" aria-hidden="true"><path d="M8 40L48 34L44 92L4 98L22 68Z" fill="#9e2420" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M392 40L352 34L356 92L396 98L378 68Z" fill="#9e2420" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M40 20Q200 6 360 20L364 84Q200 70 36 84Z" fill="#e2403a" stroke="#3a2215" stroke-width="5" stroke-linejoin="round"/><path d="M52 30Q200 18 348 30" stroke="#fff" stroke-width="5" fill="none" opacity=".4" stroke-linecap="round"/></svg><b class="gt" data-t="Catch the thief!"><span>Catch the thief!</span></b></div>
+    <div class="pt"><svg><use href="#arrow"/></svg><b class="gt" data-t="42 studs"><span>42 studs</span></b></div>
+    <div class="note"><div class="h">Today's job</div><div class="b">Hang 3 ornaments on your tree</div><div class="dots"><svg style="color:#e2403a"><use href="#orn"/></svg><svg style="color:#3b8fe0"><use href="#orn"/></svg><svg style="color:#d7d2cc;opacity:.6"><use href="#orn"/></svg></div></div>
+    <div class="toast"><svg><use href="#coin"/></svg><b class="gt" data-t="+15 for hanging a bulb"><span>+15 for hanging a bulb</span></b></div>
+    <div class="hotbar"><i></i><i></i><i></i></div>
+   </div>
+  </div>
+  <p class="cap">Normal play. The HUD stays small and keeps to the edges, so the snow, the trees and the beavers fill the screen.</p>
+ </div>
+</header>
+
+<section class="band" id="changed">
+ <div class="wrap">
+  <h2>What the top games do that version 1 didn't</h2>
+  <div class="find" id="find"></div>
+ </div>
+</section>
+
+<section class="band" id="kit" style="background:#fff">
+ <div class="wrap">
+  <h2>Colours and the kit</h2>
+  <p>Bark brown replaces black for outlines and shadows. Item rarity gets its own four colours, which only ever appear on item cards and drops. That keeps them meaningful.</p>
+  <div class="sw" id="sw"></div>
+  <div class="grid2" style="margin-top:26px">
+   <div class="card"><h3>Type</h3><p style="margin:0">All live text uses <b>FredokaOne</b>, with a stroke in the dark shade of its own colour. Numbers that matter (coins, prices) get a gold <code>UIGradient</code> fill. Panel titles such as "Ornament Shop" and alerts such as "Catch the thief!" are <b>lettered images</b> on a ribbon, as the top games do, so no Roblox font reveals itself there. Luckiest Guy is dropped because too many games use it.</p></div>
+   <div class="card"><h3>Pick one depth per element</h3><p style="margin:0">Buttons get the lip and the hard shadow. Cards get an outline and a small shadow. HUD text gets only its stroke. Version 1 gave everything outline, lip, shadow and highlight at once, and that sameness is the strongest machine-made tell.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="layout">
+ <div class="wrap grid2">
+  <div>
+   <h2>Layout rules</h2>
+   <ul class="tight">
+    <li><b>Normal play is quiet.</b> Coins and a carry count at top left, two menu icons at left, the timer at top centre. Nothing big unless something is happening.</li>
+    <li><b>Alerts are short and come with a pointer.</b> The ribbon shows for 2.5 s, then shrinks to the arrow and distance, which stay while the chase lasts.</li>
+    <li><b>Menus take over.</b> When one opens, the world dims to 40% and the HUD fades, so there is one thing to look at.</li>
+    <li><b>Break the box.</b> Title ribbons, close buttons and item art overhang their frames. Each element tilts 1 to 4 degrees, varying slightly so it looks placed by hand.</li>
+    <li><b>Key hints on PC, none on touch.</b> The G and B chips hide when <code>UserInputService.TouchEnabled</code> is on and the keyboard isn't.</li>
+   </ul>
+  </div>
+  <div class="card">
+   <h3>Item art comes from the game's own models</h3>
+   <p>Pet Simulator 99 and Grow a Garden show each item as a full-colour picture of the thing itself. For us that means the ornaments, clubs and axes that already exist as meshes:</p>
+   <ul class="tight">
+    <li>Render each item once in Blender, from the same three-quarter angle and light, with a 6 px bark outline (Freestyle line or an inverted-hull outline), as a 512 px PNG.</li>
+    <li>Upload with <code>asphalt</code> next to the meshes, so icons and models stay in step.</li>
+    <li>Menu icons (sleigh, sack, lock, coin) are drawn in the same style, so they belong to the same set.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="motion" style="background:#fff">
+ <div class="wrap">
+  <h2>Motion and sound</h2>
+  <p>Quick, uneven timings with Back or Quint easing, never Linear. When a panel opens, its children come in one after another instead of together.</p>
+  <div class="scroll"><table><thead><tr><th>Moment</th><th>Motion</th><th>Sound</th></tr></thead><tbody id="mo"></tbody></table></div>
+ </div>
+</section>
+
+<section class="band" id="build">
+ <div class="wrap grid2">
+  <div>
+   <h2>Build plan</h2>
+   <ol class="steps">
+    <li><b>Art first.</b> Item renders from Blender; drawn icons for coin, sleigh, sack, lock and close; a plank texture with painted grain; a snow cap and ribbon as 9-slice images; lettered titles for the shop, bag and alerts. About 25 PNGs.</li>
+    <li><b>Theme module.</b> <code>src/client/UI/Theme.luau</code> with colours, rarity colours, the font, stroke ratios and tilt values.</li>
+    <li><b>Parts module.</b> <code>Button</code>, <code>IconDock</code>, <code>Panel</code> (frame, inner, plaque, tabs, close), <code>ItemCard</code>, <code>Ribbon</code>, <code>Badge</code>, <code>Toast</code>. Each part has hover, press, disabled and sound built in. They replace the <code>label()</code> and <code>button()</code> helpers in <code>init.client.luau</code>.</li>
+    <li><b>Migrate.</b> Shop first (biggest gain), then the bag, the HUD corner, the chase alert, the "beaver got your tree" popup and the loading screen.</li>
+    <li><b>Test on a phone.</b> Use the iPhone SE size in the Device Emulator. The dock and ribbon must clear the Roblox buttons and the hotbar.</li>
+   </ol>
+  </div>
+  <div>
+   <h3>Gold number text, in short</h3>
+   <button class="copy" id="cp" type="button">Copy</button>
+<pre id="code"><span class="c">-- UI/Parts.luau (sketch): stroked, gradient-filled number</span>
+<span class="k">local</span> function GoldText(parent, text)
+  <span class="k">local</span> l = new("TextLabel", {BackgroundTransparency = 1,
+    FontFace = Theme.font, Text = text, TextScaled = true,
+    TextColor3 = Color3.new(1, 1, 1)})
+  new("UIGradient", {Rotation = 90, Parent = l,
+    Color = ColorSequence.new({
+      ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 246, 194)),
+      ColorSequenceKeypoint.new(0.45, Theme.gold),
+      ColorSequenceKeypoint.new(1, Color3.fromRGB(243, 154, 18))})})
+  new("UIStroke", {Parent = l, Color = Theme.bark,
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+    Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round})
+  <span class="c">-- stroke scales with text height, so it reads on phones too</span>
+  l:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    l.UIStroke.Thickness = math.max(2, l.AbsoluteSize.Y * 0.08)
+  <span class="k">end</span>)
+  l.Parent = parent
+  <span class="k">return</span> l
+<span class="k">end</span></pre>
+  </div>
+ </div>
+</section>
+
+<section class="band src" id="sources" style="background:#fff">
+ <div class="wrap">
+  <h2>Sources</h2>
+  <ul class="tight">
+   <li>Gameplay screenshots of Grow a Garden (seed shop), Pet Simulator 99 (HUD and inventory) and 99 Nights in the Forest (crafting), found through Bing image search.</li>
+   <li><a href="https://devforum.roblox.com/t/unique-or-good-looking-ui/2914121">DevForum: Unique or good looking UI</a>: Pls Donate and Pet Simulator 99 build their menus mostly from custom images.</li>
+   <li><a href="https://devforum.roblox.com/t/what-makes-a-ui-have-that-polished-and-crisp-look-and-how-do-i-get-that/703624">DevForum: What makes a UI look polished</a>: quick, uneven timings, staggered panel children, shine on major buttons, coins flying to the counter.</li>
+   <li><a href="https://devforum.roblox.com/t/what-should-i-change-on-this-ui-to-make-it-more-engaging/3556871">DevForum: making UI more engaging</a> and <a href="https://devforum.roblox.com/t/what-can-i-do-to-improve-my-ui/4018195">improving UI</a>: background textures, desaturated colour, padding, icons instead of text.</li>
+   <li><a href="https://devforum.roblox.com/t/creator-spotlight-how-unroot-designs-ui-for-marbles-mermaids-and-more/3077233">Creator Spotlight: unroot</a> and <a href="https://create.roblox.com/docs/production/game-design/ui-ux-design">Roblox UI and UX design</a>: personality first, mobile-first, conventions for close buttons, disabled and locked states.</li>
+   <li><a href="https://github.com/Laith0003/ux-skill/wiki/How-to-detect-AI-slop-in-your-design">How to detect AI slop in your design</a>: one depth treatment per element, a single icon style, no default display fonts, no missing states.</li>
+  </ul>
+ </div>
+</section>
+<footer class="band end"><div class="wrap">Mock-up drawn in HTML for review. In the game, the textures, icons, ribbons and titles are PNG images.</div></footer>
+
+<script>
+{
+const find=[
+ ["The in-round HUD is small","Pet Simulator 99 shows a coin count with no box around it and a row of small icons. Version 1 had a giant sign, a popup, an alert and a goal card all at once.","Seen in PS99 and Grow a Garden gameplay"],
+ ["Items are pictures, not glyphs","Shops show a full-colour render of each item, with its rarity, stock and price. Our ornaments and clubs already exist as meshes, so we render them.","Grow a Garden seed rows; PS99 inventory grid"],
+ ["Panels have texture","Grow a Garden's shop is a wood-grain board, and PS99 panels sit on patterns. Flat CSS-style gradients read as generated.","Also suggested in the DevForum UI threads"],
+ ["Something breaks the frame","PS99's tilted 'Inventory!' title overhangs the panel corner, and close buttons overlap the edge. Perfect alignment everywhere looks machine-made.","Tilt 1 to 4°, vary it per element"],
+ ["Menus are image-built","Pls Donate and PS99 build menus mostly from custom ImageButtons, with frames and code only for layout and numbers.","DevForum 'unique or good looking UI'"],
+ ["One depth trick per element","Version 1 gave every element an outline, lip, shadow and highlight. Real kits save the lip for things you press.","Most-cited sign of generated UI"]
+];
+document.getElementById("find").innerHTML=find.map(([h,p,s])=>`<div class="card"><h3>${h}</h3><p>${p}</p><small>${s}</small></div>`).join("");
+const sw=[["Bark","#3a2215","Outlines, shadows, text stroke"],["Plank","#b9783f","Frames, tags, timer"],["Snow","#fffbf4","Panel interiors, notes"],["Elf green","#2e9e5b","Buy and confirm only"],["Candy red","#e2403a","Close, alerts, badges"],["Gold","#ffc93c","Coins and prices"],["Common","#8fa3b5","Rarity"],["Rare","#3b8fe0","Rarity"],["Epic","#a24fd6","Rarity"],["Legendary","#f2a213","Rarity"]];
+document.getElementById("sw").innerHTML=sw.map(([n,h,u])=>`<div class="chip"><i style="background:${h}"></i><div><b>${n}</b><code>${h}</code><br>${u}</div></div>`).join("");
+const mo=[["Panel open","World dims (0.2 s). Frame scales 0.85 to 1 with Back Out (0.3 s). The plaque drops in 0.06 s later, then the cards one by one, 0.04 s apart","Wood thunk, then a sleigh bell"],["Button press","Face moves down 4 px (0.05 s), then springs back with Back Out (0.2 s)","Wood knock"],["Legendary card","A shine sweeps across it every 3 s. The selected card lifts and tilts 1°","Soft chime when selected"],["Buy","Coins fly from the price to the counter along a curve. The counter counts down and squashes","Coin clinks, falling in pitch"],["Coins earned","3 to 8 coins fly in from the tree. The counter counts up and pulses to 1.12","Coin clinks, rising in pitch"],["Alert","The ribbon unrolls from the centre (scale X 0 to 1 with Back Out, 0.3 s). After 2.5 s it shrinks into the pointer","Sleigh-bell alarm"],["Last 10 seconds","The timer sign swings slightly and its numbers turn red","Clock tick"],["Can't afford","The price shakes left and right three times (0.25 s) and flashes red","Low thud"]];
+document.getElementById("mo").innerHTML=mo.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("");
+const cp=document.getElementById("cp");
+cp.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(document.getElementById("code").innerText);cp.textContent="Copied"}catch(e){cp.textContent="Select and copy"}setTimeout(()=>cp.textContent="Copy",1800)});
+}
+</script>
+</body>
+</html>

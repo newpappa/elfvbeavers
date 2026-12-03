@@ -36,3 +36,9 @@ output_path = "src/shared/AssetLibrary"
 [inputs.snow]
 path = "art/snow/export/*"
 output_path = "src/shared/AssetLibrary"
+
+# UI art: item renders (art/ui/build_icons.py), 2D pieces (art/ui/build_ui.py),
+# and synthesised sounds (art/ui/build_sounds.py)
+[inputs.ui]
+path = "art/ui/export/*"
+output_path = "src/shared/AssetLibrary"

@@ -30,6 +30,8 @@ return {
 	Chase = event("Chase"), -- server -> client: ("start", tree) | ("dropped", tree) | ("saved", tree) | ("lost")
 	DecorateAll = event("DecorateAll"), -- client -> server: hang your whole inventory
 	TakeDecoration = event("TakeDecoration"), -- client -> server: (id) one decoration from your bag into your hands
+	BuyAxe = event("BuyAxe"), -- client -> server: said yes to the King Beaver's axe
+	WandFire = event("WandFire"), -- client -> server: (ray origin, ray direction) Ice Wand aimed at a click or tap
 	LaunchBaby = event("LaunchBaby"), -- client -> server: (target position) beaver ability
 	AnalyticsLoaded = event("AnalyticsLoaded"), -- client -> server: (seconds) loading screen finished
 }

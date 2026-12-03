@@ -8,7 +8,6 @@
 -- Clubs knock beavers flying; enough hits knock them out for good. The Ice Wand
 -- freezes them (bonk a frozen one and it shatters), Time Bombs and coal-fed trains
 -- knock them out on the spot.
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 local Plots = require(script.Parent.Plots)
@@ -273,7 +272,7 @@ end
 
 local setIce: (Beaver, boolean) -> ()
 
-local function knockOut(b: Beaver, hitter: any)
+local function knockOut(b: Beaver, hitter: any, shattered: boolean?)
 	b.state = "dead"
 	b.frozenUntil = 0
 	setIce(b, false)
@@ -282,6 +281,10 @@ local function knockOut(b: Beaver, hitter: any)
 	if typeof(hitter) == "Instance" and hitter:IsA("Player") then
 		Coins.add(hitter, Config.BeaverBonkReward) -- bonk bounty (#9): any tree, anyone's
 		Events.fire(hitter, "BonkedBeaver")
+	end
+	if shattered then
+		remove(b) -- (Fx.shatter left the ice chunks behind)
+		return
 	end
 	task.delay(1.2, function()
 		Fx.poof(b.pos + Vector3.new(0, 1, 0))
@@ -321,10 +324,9 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 			if dist < range and (dist < 3 or d.Unit:Dot(flatLook) > 0) then
 				count += 1
 				if now < b.frozenUntil then
-					-- frozen solid: one bonk shatters it
-					Fx.pop(b.model.PrimaryPart :: BasePart, "SHATTER!", ICE)
-					Fx.poof(b.pos + Vector3.new(0, 1, 0), ICE)
-					knockOut(b, hitter)
+					-- frozen solid: one bonk bursts it into ice chunks and it's gone
+					Fx.shatter(b.model)
+					knockOut(b, hitter, true)
 					continue
 				end
 				-- knock the beaver off the tree it's chewing, else straight away from the swing
@@ -356,19 +358,29 @@ function Beavers.hit(hitter: any, origin: Vector3, look: Vector3, club: any): nu
 	return count
 end
 
--- Ice Wand: freezes the nearest beaver in front. Returns true if it hit one.
-function Beavers.freeze(hitter: any, origin: Vector3, look: Vector3, wand: any): boolean
-	local flatLook = flat(look)
-	flatLook = flatLook.Magnitude > 0.01 and flatLook.Unit or Vector3.new(0, 0, -1)
+-- Where each freezable beaver is, for the Ice Wand's aim (Weapons.wandTarget).
+local function freezable(b: Beaver, now: number): boolean
+	return b.state ~= "dead" and b.state ~= "flying" and now >= b.frozenUntil and b.model.PrimaryPart ~= nil
+end
+function Beavers.wandTargets(): { Vector3 }
 	local now = os.clock()
-	local best, bestDist = nil, wand.range
+	local list = {}
 	for _, b in beavers do
-		if b.state ~= "dead" and b.state ~= "flying" and now >= b.frozenUntil then
-			local d = b.pos - flat(origin)
-			local dist = d.Magnitude
-			if dist < bestDist and (dist < 4 or d.Unit:Dot(flatLook) > 0.85) then
-				best, bestDist = b, dist
-			end
+		if freezable(b, now) then
+			table.insert(list, (b.model.PrimaryPart :: BasePart).Position)
+		end
+	end
+	return list
+end
+
+-- Ice Wand: freezes the beaver the wand picked (the one at `at`). Returns true if it hit one.
+function Beavers.freeze(hitter: any, at: Vector3, wand: any): boolean
+	local now = os.clock()
+	local best = nil
+	for _, b in beavers do
+		if freezable(b, now) and ((b.model.PrimaryPart :: BasePart).Position - at).Magnitude < 0.5 then
+			best = b
+			break
 		end
 	end
 	if not best then
@@ -463,11 +475,6 @@ local function waveSize(tree: Model, number: number): (number, boolean)
 	return math.clamp(math.round(size), 1, Config.TreeWaveMax), big
 end
 
-local function ownerOf(plot: Model): Player?
-	local p = Players:FindFirstChild(plot:GetAttribute("Owner") or "")
-	return if p and p:IsA("Player") then p else nil
-end
-
 local function stepWaves(dt: number)
 	-- forget trees that are gone
 	for plot, w in treeWaves do
@@ -502,17 +509,9 @@ local function stepWaves(dt: number)
 			w.wait -= dt
 			if w.wait <= 0 then
 				w.number += 1
-				local size, big = waveSize(tree, w.number)
+				local size = waveSize(tree, w.number)
 				w.toSpawn = size
 				w.spawnTimer = 0
-				local owner = ownerOf(plot)
-				if owner then
-					if big then
-						Remotes.Banner:FireClient(owner, "BIG WAVE!", `{size} beavers coming for your tree`)
-					else
-						Remotes.Toast:FireClient(owner, `{size} beaver{size == 1 and "" or "s"} coming for your tree!`)
-					end
-				end
 			end
 		end
 	end

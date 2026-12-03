@@ -55,6 +55,19 @@ local function shouldShow(prompt: ProximityPrompt): boolean
 	if action == "SellLog" then
 		return holding == "Log" -- carrying your chopped tree to the King Beaver
 	end
+	if action == "BuyAxe" then
+		-- the King sells axes to elves with a tree to chop (and no axe yet)
+		if holding ~= "" or hasKind("axe") then
+			return false
+		end
+		local plots = workspace:FindFirstChild("GrayBox") and workspace.GrayBox:FindFirstChild("Plots")
+		for _, plot in plots and plots:GetChildren() or {} do
+			if plot:GetAttribute("Owner") == player.Name and plot:GetAttribute("HasTree") == true then
+				return true
+			end
+		end
+		return false
+	end
 	if action == "PickUpTree" then
 		-- your stolen tree, dropped by its thief (a held decoration goes back in your bag)
 		return prompt:GetAttribute("Owner") == player.Name and (holding == "" or holding == "Decoration")
@@ -236,8 +249,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 ------------------------------------------------------------------------
--- HUD
+-- HUD. Frost & Timber look: parts in src/client/UI, art in art/ui, rules in docs/ui-style.
+-- Normal play stays small and at the edges; menus dim the world and take over.
 ------------------------------------------------------------------------
+
+local Parts = require(script:WaitForChild("UI"):WaitForChild("Parts"))
+local Theme = Parts.Theme
+local TextService = game:GetService("TextService")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "ElfHud"
@@ -246,86 +264,159 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local function label(parent: Instance, props: { [string]: any }): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.FredokaOne
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextStrokeTransparency = 0.2
-	l.TextScaled = true
-	for k, v in props do
-		(l :: any)[k] = v
-	end
-	l.Parent = parent
-	return l
+local function label(parent: Instance, props: { [string]: any }, opts: any?): TextLabel
+	return Parts.text(parent, props, opts)
 end
 
-local function button(parent: Instance, text: string, color: Color3, pos: UDim2): TextButton
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromScale(0.42, 0.28)
-	b.Position = pos
-	b.AnchorPoint = Vector2.new(0.5, 0)
-	b.BackgroundColor3 = color
-	b.Font = Enum.Font.FredokaOne
-	b.TextScaled = true
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Text = text
-	b.AutoButtonColor = true
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0.2, 0)
-	c.Parent = b
-	b.Parent = parent
-	return b
+-- a little coin-and-price tag that hangs off a button's corner
+local function priceChip(parent: Instance, price: number): Frame
+	local chip, body = Parts.box(parent, {
+		Name = "Price",
+		Size = UDim2.fromOffset(84, 30),
+		Position = UDim2.new(1, 10, 0, -14),
+		AnchorPoint = Vector2.new(1, 0),
+		Rotation = 4,
+		ZIndex = 7,
+	}, { kind = "white", radius = 15, shadow = 3, stroke = 2.5 })
+	Parts.new("ImageLabel", { BackgroundTransparency = 1, Image = Theme.image("Coin"), Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(-6, -1) }, body)
+	label(body, { Name = "Amount", Size = UDim2.new(1, -32, 1, -6), Position = UDim2.fromOffset(28, 3), Text = tostring(price) }, { gradient = "gold", max = 3 })
+	return chip
 end
 
--- Round timer
-local timer = label(gui, {
-	Size = UDim2.fromScale(0.3, 0.05),
-	Position = UDim2.fromScale(0.5, 0.02),
+-- Round timer: a wooden sign hanging from the top, snow on its roof
+local timerSign, timerBody = Parts.box(gui, {
+	Name = "RoundSign",
+	Size = UDim2.fromOffset(176, 74),
+	Position = UDim2.new(0.5, 0, 0, 24),
 	AnchorPoint = Vector2.new(0.5, 0),
-	Text = "",
-})
+	ZIndex = 2,
+}, { kind = "wood", radius = 14, shadow = 6, stroke = 3 })
+local timerScale = Parts.new("UIScale", {}, timerSign)
+Parts.bindScale(timerScale)
+for _, x in { 34, 138 } do
+	Parts.new("Frame", { Name = "Rope", Size = UDim2.fromOffset(4, 40), Position = UDim2.fromOffset(x, -38), BackgroundColor3 = Color3.fromRGB(107, 74, 46), BorderSizePixel = 0 }, timerSign)
+end
+Parts.new("ImageLabel", {
+	Name = "SnowCap",
+	BackgroundTransparency = 1,
+	Image = Theme.image("SnowCap"),
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Theme.Slice.SnowCap,
+	SliceScale = 0.28,
+	Size = UDim2.new(1, 16, 0, 28),
+	Position = UDim2.fromOffset(-8, -15),
+	ZIndex = 3,
+}, timerSign)
+local timer = label(timerBody, { Name = "Time", Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 12), Text = "" }, { ratio = 0.12 })
+local timerSub = label(timerBody, { Name = "Sub", Size = UDim2.new(1, -16, 0, 16), Position = UDim2.fromOffset(8, 52), Text = "", TextColor3 = Color3.fromRGB(255, 240, 214) }, { stroke = Color3.fromRGB(122, 74, 42), ratio = 0.14 })
+local timerStroke = timer:FindFirstChildOfClass("UIStroke") :: UIStroke
 
+local lastLeft = -1
 RunService.RenderStepped:Connect(function()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	local endsAt = ReplicatedStorage:GetAttribute("RoundEndsAt") or 0
 	local left = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
+	local clock = string.format("%d:%02d", left // 60, left % 60)
+	local hurry = false
 	if state == "Playing" then
-		timer.Text = `{left}s`
-		timer.TextColor3 = left <= 5 and Color3.fromRGB(255, 90, 90) or Color3.new(1, 1, 1)
+		timer.Text = clock
+		timerSub.Text = "Time left"
+		hurry = left <= 10 and left > 0
 	elseif state == "Intermission" then
-		timer.Text = `Next round in {left}`
-		timer.TextColor3 = Color3.new(1, 1, 1)
+		timer.Text = clock
+		timerSub.Text = "Next round"
 	else
-		timer.Text = "Round over!"
+		timer.Text = "Done!"
+		timerSub.Text = "Round over"
 	end
+	timer.TextColor3 = if hurry then Color3.fromRGB(255, 214, 208) else Theme.White
+	timerStroke.Color = if hurry then Theme.RedDark else Theme.Bark
+	if hurry and left ~= lastLeft then
+		-- last ten seconds: the sign swings and ticks
+		Parts.play("Tick", 1 + (10 - left) * 0.03, 0.4)
+		timerSign.Rotation = if left % 2 == 0 then 3 else -3
+		Parts.tween(timerSign, 0.5, { Rotation = 0 }, Enum.EasingStyle.Elastic)
+	end
+	lastLeft = left
 end)
 
--- Big banner
+-- Big banner: a ribbon with a line under it. Gold for rewards, red for trouble, green otherwise.
 local bannerFrame = Instance.new("Frame")
-bannerFrame.Size = UDim2.fromScale(0.8, 0.2)
+bannerFrame.Name = "Banner"
+bannerFrame.Size = UDim2.fromOffset(600, 190)
 bannerFrame.Position = UDim2.fromScale(0.5, 0.3)
 bannerFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 bannerFrame.BackgroundTransparency = 1
 bannerFrame.Visible = false
+bannerFrame.ZIndex = 30
 bannerFrame.Parent = gui
 local bannerScale = Instance.new("UIScale")
 bannerScale.Parent = bannerFrame
-local bannerTitle = label(bannerFrame, { Size = UDim2.fromScale(1, 0.6), Text = "" })
-local bannerSub = label(bannerFrame, { Size = UDim2.fromScale(1, 0.35), Position = UDim2.fromScale(0, 0.62), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
+local bannerRays = Parts.new("ImageLabel", {
+	Name = "Rays",
+	BackgroundTransparency = 1,
+	Image = Theme.image("Rays"),
+	ImageColor3 = Theme.Gold,
+	ImageTransparency = 0.25,
+	Size = UDim2.fromOffset(520, 520),
+	Position = UDim2.fromScale(0.5, 0.4),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	ZIndex = 30,
+}, bannerFrame)
+local bannerRibbon, bannerTitle = Parts.ribbon(bannerFrame, {
+	Size = UDim2.fromOffset(600, 150),
+	Position = UDim2.fromScale(0.5, 0.4),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Rotation = -2,
+	ZIndex = 31,
+}, "Green", "")
+local bannerSub = label(bannerFrame, { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 1, -34), Text = "", ZIndex = 31 }, { ratio = 0.12 })
 local bannerToken = 0
+local RIBBON_DARK = { Red = Theme.RedDark, Green = Theme.GreenDark, Gold = Theme.GoldDark }
+RunService.RenderStepped:Connect(function(dt)
+	if bannerFrame.Visible and bannerRays.Visible then
+		bannerRays.Rotation += dt * 25
+	end
+end)
 
-local function showBanner(title: string, sub: string?, duration: number?)
+-- hints are written for keyboards ("press E"); phones and tablets get "tap" instead
+local function forDevice(text: string): string
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		text = string.gsub(text, "press E at ", "tap ")
+		text = string.gsub(text, "Press E on ", "Tap ")
+		text = string.gsub(text, "press E", "tap")
+		text = string.gsub(text, "Press E", "Tap")
+	end
+	return text
+end
+
+local function showBanner(title: string, sub: string?, duration: number?, color: string?)
+	sub = if sub then forDevice(sub) else nil
 	bannerToken += 1
 	local token = bannerToken
+	local c = color or (if sub and string.find(sub, "coins") then "Gold" else "Green")
+	bannerRibbon.Image = Theme.image("Ribbon_" .. c)
+	;(bannerTitle:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = RIBBON_DARK[c] or Theme.GreenDark
+	bannerRays.Visible = c == "Gold"
 	bannerTitle.Text = title
 	bannerSub.Text = sub or ""
 	bannerFrame.Visible = true
-	bannerScale.Scale = 0.3
-	TweenService:Create(bannerScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local target = Parts.deviceScale()
+	bannerScale.Scale = 0.3 * target
+	bannerFrame.Rotation = -4
+	Parts.tween(bannerScale, 0.38, { Scale = target }, Enum.EasingStyle.Back)
+	Parts.tween(bannerFrame, 0.5, { Rotation = 0 }, Enum.EasingStyle.Elastic)
+	if c == "Red" then
+		Parts.play("Alert")
+	end
 	task.delay(duration or 2.5, function()
 		if token == bannerToken then
-			bannerFrame.Visible = false
+			local tw = Parts.tween(bannerScale, 0.16, { Scale = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			tw.Completed:Once(function()
+				if token == bannerToken then
+					bannerFrame.Visible = false
+				end
+			end)
 		end
 	end)
 end
@@ -333,20 +424,28 @@ Remotes.Banner.OnClientEvent:Connect(function(title, sub)
 	showBanner(title, sub)
 end)
 
--- Toast
-local toast = label(gui, {
-	Size = UDim2.fromScale(0.5, 0.05),
-	Position = UDim2.fromScale(0.5, 0.12),
-	AnchorPoint = Vector2.new(0.5, 0),
-	Text = "",
+-- Toast: a small night pill just above the hotbar, sized to its text
+local toast, toastBody = Parts.box(gui, {
+	Name = "Toast",
+	Size = UDim2.fromOffset(300, 42),
+	Position = UDim2.new(0.5, 0, 1, -112),
+	AnchorPoint = Vector2.new(0.5, 1),
 	Visible = false,
-})
+	ZIndex = 25,
+}, { kind = "night", radius = 21 })
+local toastScale = Parts.new("UIScale", {}, toast)
+Parts.new("ImageLabel", { BackgroundTransparency = 1, Image = Theme.image("Sparkle"), ImageColor3 = Theme.Gold, Size = UDim2.fromOffset(22, 22), Position = UDim2.fromOffset(12, 10) }, toastBody)
+local toastText = label(toastBody, { Size = UDim2.new(1, -52, 0, 24), Position = UDim2.fromOffset(40, 9), TextScaled = false, TextSize = 22, Text = "" }, { stroke = Theme.Night, max = 3 })
 local toastToken = 0
 Remotes.Toast.OnClientEvent:Connect(function(text)
 	toastToken += 1
 	local token = toastToken
-	toast.Text = text
+	text = forDevice(text)
+	toastText.Text = text
+	local w = TextService:GetTextSize(text, 22, Enum.Font.FredokaOne, Vector2.new(2000, 100)).X
+	toast.Size = UDim2.fromOffset(math.min(w + 64, 900), 42)
 	toast.Visible = true
+	Parts.popIn(toastScale, Parts.deviceScale(), "")
 	task.delay(2.5, function()
 		if token == toastToken then
 			toast.Visible = false
@@ -354,118 +453,104 @@ Remotes.Toast.OnClientEvent:Connect(function(text)
 	end)
 end)
 
--- "A beaver got your tree!" popup
-local popup = Instance.new("Frame")
-popup.Name = "EatenPopup"
-popup.Size = UDim2.fromScale(0.5, 0.2)
--- low on the screen, just above the hotbar, so you can watch the beavers haul your tree off
-popup.Position = UDim2.new(0.5, 0, 1, -84)
-popup.AnchorPoint = Vector2.new(0.5, 1)
-popup.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
-popup.BackgroundTransparency = 0.1
-popup.Visible = false
-popup.Parent = gui
-local pc = Instance.new("UICorner")
-pc.CornerRadius = UDim.new(0.08, 0)
-pc.Parent = popup
-local ratio = Instance.new("UIAspectRatioConstraint")
-ratio.AspectRatio = 3.8
-ratio.Parent = popup
-local popupTitle = label(popup, { Size = UDim2.fromScale(0.9, 0.36), Position = UDim2.fromScale(0.05, 0.08), Text = "A beaver got your tree!" })
-local newTreeBtn = button(popup, "Play as elf", Color3.fromRGB(60, 160, 80), UDim2.fromScale(0.27, 0.52))
-newTreeBtn.Name = "NewTree"
-newTreeBtn.Size = UDim2.fromScale(0.42, 0.38)
-local beaverBtn = button(popup, "Play as beaver", Color3.fromRGB(150, 100, 60), UDim2.fromScale(0.73, 0.52))
-beaverBtn.Name = "PlayBeaver"
-beaverBtn.Size = UDim2.fromScale(0.42, 0.38)
--- both buttons share one text size: the biggest that fits "Play as beaver"
-local function fitButtonText()
-	local h, w = beaverBtn.AbsoluteSize.Y, beaverBtn.AbsoluteSize.X
-	local size = math.floor(h * 0.62)
-	while size > 8 and game:GetService("TextService"):GetTextSize(beaverBtn.Text, size, beaverBtn.Font, Vector2.new(1e4, 1e4)).X > w * 0.88 do
-		size -= 1
-	end
-	for _, b in { newTreeBtn, beaverBtn } do
-		b.TextScaled = false
-		b.TextSize = size
-	end
-end
-beaverBtn:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitButtonText)
-fitButtonText()
+-- "A beaver got your tree!" popup: low on the screen, just above the hotbar, so you can watch
+-- the beavers haul your tree off
+local eaten = Parts.panel(gui, {
+	Name = "EatenPopup",
+	Size = UDim2.fromOffset(600, 214),
+	Position = UDim2.new(0.5, 0, 1, -92),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Visible = false,
+	ZIndex = 20,
+}, { title = "Oh no!", icon = Theme.item("Beaver"), ribbon = "Red", closable = false, top = 40, ribbonWidth = 260 })
+local popup = eaten.holder
+local popupTitle = label(eaten.inner, {
+	Size = UDim2.new(1, -24, 0, 34),
+	Position = UDim2.fromOffset(12, 12),
+	Text = "A beaver got your tree!",
+	TextColor3 = Theme.Ink,
+}, { noStroke = true })
+local newTreeBtn = Parts.button(eaten.inner, {
+	Name = "NewTree",
+	Size = UDim2.new(0.5, -40, 0, 66),
+	Position = UDim2.new(0, 22, 1, -84),
+}, { tone = "green", text = "Play as elf", icon = Theme.item("Tree") })
+local beaverBtn = Parts.button(eaten.inner, {
+	Name = "PlayBeaver",
+	Size = UDim2.new(0.5, -52, 0, 66),
+	Position = UDim2.new(0.5, 30, 1, -84), -- clear of the beaver picture that hangs off its left end
+}, { tone = "wood", text = "Play as beaver", icon = Theme.item("Beaver") })
 
 Remotes.TreeEaten.OnClientEvent:Connect(function(saved)
 	popupTitle.Text = if typeof(saved) == "number" and saved > 0
 		then `Your tree reached the lodge! ({saved} decoration{saved == 1 and "" or "s"} saved)`
 		else "Your tree reached the lodge!"
 	popup.Visible = true
-	local s = popup:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-	s.Parent = popup
-	s.Scale = 0.5
-	TweenService:Create(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	Parts.popIn(eaten.scale, Parts.deviceScale(), "Alert")
 end)
-newTreeBtn.Activated:Connect(function()
+newTreeBtn:onClick(function()
 	popup.Visible = false
 	Remotes.EatenChoice:FireServer("tree")
 end)
-beaverBtn.Activated:Connect(function()
+beaverBtn:onClick(function()
 	popup.Visible = false
 	Remotes.EatenChoice:FireServer("beaver")
 end)
 
--- Beaver bar
+-- Beaver bar: a hint pill over two buttons
 local beaverBar = Instance.new("Frame")
 beaverBar.Name = "BeaverBar"
-beaverBar.Size = UDim2.fromScale(0.36, 0.1)
-beaverBar.Position = UDim2.fromScale(0.5, 0.97)
+beaverBar.Size = UDim2.fromOffset(600, 128) -- room for the Launch icon that hangs off its button
+beaverBar.Position = UDim2.new(0.5, 0, 1, -22)
 beaverBar.AnchorPoint = Vector2.new(0.5, 1)
 beaverBar.BackgroundTransparency = 1
 beaverBar.Visible = false
 beaverBar.Parent = gui
-local beaverHint = label(beaverBar, { Size = UDim2.fromScale(1, 0.4), Text = "Click or tap next to a tree to chew it" })
-local elfBtn = button(beaverBar, "Become an elf", Color3.fromRGB(60, 160, 80), UDim2.fromScale(0.27, 0.48))
-elfBtn.Size = UDim2.fromScale(0.46, 0.5)
-elfBtn.Name = "BecomeElf"
-elfBtn.Activated:Connect(function()
+Parts.bindScale(Parts.new("UIScale", {}, beaverBar))
+local _, hintBody = Parts.box(beaverBar, {
+	Size = UDim2.fromOffset(440, 36),
+	Position = UDim2.new(0.5, 0, 0, 0),
+	AnchorPoint = Vector2.new(0.5, 0),
+}, { kind = "night", radius = 18 })
+local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local CHEW_HINT = if touchOnly then "Tap next to a tree to chew it" else "Click next to a tree to chew it"
+local AIM_HINT = if touchOnly then "Tap where to throw the baby beaver" else "Click where to throw the baby beaver"
+local beaverHint = label(hintBody, { Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 6), Text = CHEW_HINT }, { stroke = Theme.Night, max = 3 })
+local elfBtn = Parts.button(beaverBar, {
+	Name = "BecomeElf",
+	Size = UDim2.fromOffset(236, 64),
+	Position = UDim2.new(0, 30, 1, -66),
+}, { tone = "green", text = "Become an elf", icon = Theme.item("Tree") })
+elfBtn:onClick(function()
 	Remotes.BecomeElf:FireServer()
 end)
 
 -- Abilities: "Launch baby beaver". Press it, aim with the crosshair, click or tap to throw.
-local launchBtn = button(beaverBar, "", Color3.fromRGB(150, 100, 60), UDim2.fromScale(0.75, 0.48))
-launchBtn.Name = "LaunchBaby"
-launchBtn.Size = UDim2.fromScale(0.46, 0.5)
-local crosshair = Instance.new("Frame")
-crosshair.Name = "Crosshair"
-crosshair.Size = UDim2.fromOffset(44, 44)
-crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
-crosshair.BackgroundTransparency = 1
-crosshair.Visible = false
-crosshair.ZIndex = 20
-crosshair.Parent = gui
-for _, r in { { 44, 4 }, { 4, 44 } } do
-	local bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(r[1], r[2])
-	bar.Position = UDim2.fromScale(0.5, 0.5)
-	bar.AnchorPoint = Vector2.new(0.5, 0.5)
-	bar.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
-	bar.BorderSizePixel = 0
-	bar.ZIndex = 20
-	bar.Parent = crosshair
-end
-local ringStroke = Instance.new("UIStroke")
-ringStroke.Thickness = 3
-ringStroke.Color = Color3.fromRGB(255, 220, 90)
-ringStroke.Parent = crosshair
-local ringCorner = Instance.new("UICorner")
-ringCorner.CornerRadius = UDim.new(1, 0)
-ringCorner.Parent = crosshair
+local launchBtn = Parts.button(beaverBar, {
+	Name = "LaunchBaby",
+	Size = UDim2.fromOffset(236, 64),
+	Position = UDim2.new(1, -266, 1, -66),
+}, { tone = "wood", text = "Launch baby", icon = Theme.item("Beaver") })
+local launchPrice = priceChip(launchBtn.holder, Config.BabyLaunchPrice)
+local crosshair = Parts.new("ImageLabel", {
+	Name = "Crosshair",
+	BackgroundTransparency = 1,
+	Image = Theme.image("Crosshair"),
+	Size = UDim2.fromOffset(64, 64),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Visible = false,
+	ZIndex = 40,
+}, gui)
 
 local function setAiming(on: boolean)
 	aimingLaunch = on
-	crosshair.Visible = on
-	beaverHint.Text = if on then "Click or tap where to throw the baby beaver" else "Click or tap next to a tree to chew it"
-	launchBtn.Text = if on then "Cancel" else `Launch baby ${Config.BabyLaunchPrice}`
+	crosshair.Visible = on and not touchOnly -- no hover on touch: the tap itself is the aim
+	beaverHint.Text = if on then AIM_HINT else CHEW_HINT
+	launchBtn:setText(if on then "Cancel" else "Launch baby")
+	launchBtn:setTone(if on then "red" else "wood")
+	launchPrice.Visible = not on
 end
-launchBtn.Activated:Connect(function()
+launchBtn:onClick(function()
 	setAiming(not aimingLaunch)
 end)
 local function aimPoint(screen: Vector2): Vector3?
@@ -491,10 +576,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		setAiming(false)
 	end
 end)
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
 	if aimingLaunch then
 		local m = UserInputService:GetMouseLocation()
 		crosshair.Position = UDim2.fromOffset(m.X, m.Y)
+		crosshair.Rotation += dt * 90
 	end
 end)
 
@@ -514,121 +600,100 @@ end
 player:GetAttributeChangedSignal("Role"):Connect(onRole)
 onRole()
 
--- End of round: a burst (the coins themselves fly into the counter, see below)
+-- End of round: spinning gold rays and sparkles (the coins themselves fly into the counter, below)
 local function burst()
-	local ring = Instance.new("Frame")
-	ring.AnchorPoint = Vector2.new(0.5, 0.5)
-	ring.Position = UDim2.fromScale(0.5, 0.45)
-	ring.Size = UDim2.fromOffset(40, 40)
-	ring.BackgroundColor3 = Color3.fromRGB(255, 220, 80)
-	ring.BackgroundTransparency = 0.2
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0)
-	c.Parent = ring
-	ring.Parent = gui
-	TweenService:Create(ring, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { Size = UDim2.fromOffset(900, 900), BackgroundTransparency = 1 }):Play()
-	for i = 1, 14 do
-		local ray = Instance.new("Frame")
-		ray.AnchorPoint = Vector2.new(0.5, 0.5)
-		ray.Position = UDim2.fromScale(0.5, 0.45)
-		ray.Size = UDim2.fromOffset(16, 40)
-		ray.Rotation = i * (360 / 14)
-		ray.BackgroundColor3 = Color3.fromRGB(255, 240, 150)
-		ray.BorderSizePixel = 0
-		ray.Parent = gui
-		local a = math.rad(ray.Rotation - 90)
-		TweenService:Create(ray, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {
-			Position = UDim2.new(0.5, math.cos(a) * 420, 0.45, math.sin(a) * 420),
-			Size = UDim2.fromOffset(6, 120),
+	local rays = Parts.new("ImageLabel", {
+		BackgroundTransparency = 1,
+		Image = Theme.image("Rays"),
+		ImageColor3 = Theme.Gold,
+		Size = UDim2.fromOffset(60, 60),
+		Position = UDim2.fromScale(0.5, 0.45),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		ZIndex = 29,
+	}, gui)
+	Parts.tween(rays, 0.9, { Size = UDim2.fromOffset(900, 900), Rotation = 60, ImageTransparency = 1 })
+	for i = 1, 12 do
+		local a = math.rad(i * 30 + math.random(-10, 10))
+		local s = Parts.new("ImageLabel", {
 			BackgroundTransparency = 1,
-		}):Play()
-		task.delay(0.75, function()
-			ray:Destroy()
+			Image = Theme.image("Sparkle"),
+			ImageColor3 = if i % 3 == 0 then Theme.White else Theme.Gold,
+			Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.fromScale(0.5, 0.45),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			ZIndex = 29,
+		}, gui)
+		local d = math.random(180, 360)
+		Parts.tween(s, 0.8, {
+			Position = UDim2.new(0.5, math.cos(a) * d, 0.45, math.sin(a) * d),
+			Size = UDim2.fromOffset(8, 8),
+			Rotation = 180,
+			ImageTransparency = 1,
+		}, Enum.EasingStyle.Quint)
+		task.delay(0.85, function()
+			s:Destroy()
 		end)
 	end
-	task.delay(0.65, function()
-		ring:Destroy()
+	task.delay(0.95, function()
+		rays:Destroy()
 	end)
 end
 
 Remotes.RoundResult.OnClientEvent:Connect(function(data)
 	if data.survived then
 		burst()
-		showBanner("You survived!", `+{data.coins} coins`, 2.2)
+		Parts.play("Reward")
+		showBanner("You survived!", `+{data.coins} coins`, 2.2, "Gold")
 		if data.grew then
 			task.delay(2.4, function()
-				showBanner(`Your tree grew {data.grewBy} ft!`, `Now {data.feet} ft tall`, 2)
+				showBanner(`Your tree grew {data.grewBy} ft!`, `Now {data.feet} ft tall`, 2, "Green")
 			end)
 		end
 	elseif data.beaver then
-		showBanner("Round over!", "Chew more trees next round!", 2)
+		showBanner("Round over!", "Chew more trees next round!", 2, "Green")
 	else
-		showBanner("Round over!", "Plant a tree to earn coins", 2)
+		showBanner("Round over!", "Plant a tree to earn coins", 2, "Green")
 	end
 end)
 
 ------------------------------------------------------------------------
--- Left side: Shop button and coin counter. Earned coins fly into the counter.
+-- Left side: coin counter and the bag. Earned coins fly into the counter.
 ------------------------------------------------------------------------
 
 local side = Instance.new("Frame")
 side.Name = "SideBar"
 side.BackgroundTransparency = 1
-side.Size = UDim2.fromOffset(170, 130)
-side.Position = UDim2.new(0, 16, 0.42, 0)
+side.Size = UDim2.fromOffset(180, 170)
+side.Position = UDim2.new(0, 18, 0.4, 0)
 side.Parent = gui
-
-local shopBtn = Instance.new("TextButton")
-shopBtn.Name = "ShopButton"
-shopBtn.Size = UDim2.fromOffset(170, 60)
-shopBtn.BackgroundColor3 = Color3.fromRGB(140, 140, 140)
-shopBtn.Font = Enum.Font.FredokaOne
-shopBtn.TextScaled = true
-shopBtn.TextColor3 = Color3.new(1, 1, 1)
-shopBtn.Text = "Shop"
-local sc = Instance.new("UICorner")
-sc.CornerRadius = UDim.new(0, 10)
-sc.Parent = shopBtn
-local ss = Instance.new("UIStroke")
-ss.Thickness = 3
-ss.Color = Color3.fromRGB(60, 60, 60)
-ss.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-ss.Parent = shopBtn
-shopBtn.Parent = side
-shopBtn.Visible = false -- removed for now: shops open from the carts
+Parts.bindScale(Parts.new("UIScale", {}, side))
 
 local coinBox = Instance.new("Frame")
 coinBox.Name = "Coins"
-coinBox.Size = UDim2.fromOffset(170, 50)
-coinBox.Position = UDim2.fromOffset(0, 0)
+coinBox.Size = UDim2.fromOffset(180, 56)
 coinBox.BackgroundTransparency = 1
 coinBox.Parent = side
-local coinIcon = Instance.new("TextLabel")
-coinIcon.Size = UDim2.fromOffset(44, 44)
-coinIcon.Position = UDim2.fromOffset(0, 3)
-coinIcon.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
-coinIcon.Text = "$"
-coinIcon.Font = Enum.Font.FredokaOne
-coinIcon.TextScaled = true
-coinIcon.TextColor3 = Color3.fromRGB(150, 100, 0)
-local ci = Instance.new("UICorner")
-ci.CornerRadius = UDim.new(1, 0)
-ci.Parent = coinIcon
-coinIcon.Parent = coinBox
+local coinIcon = Parts.new("ImageLabel", {
+	Name = "CoinIcon",
+	BackgroundTransparency = 1,
+	Image = Theme.image("Coin"),
+	Size = UDim2.fromOffset(54, 54),
+	Position = UDim2.fromOffset(0, 1),
+}, coinBox)
 local coinIconScale = Instance.new("UIScale")
 coinIconScale.Parent = coinIcon
 local coinText = label(coinBox, {
-	Size = UDim2.fromOffset(120, 44),
-	Position = UDim2.fromOffset(52, 3),
+	Size = UDim2.fromOffset(124, 42),
+	Position = UDim2.fromOffset(58, 7),
 	TextXAlignment = Enum.TextXAlignment.Left,
-	TextColor3 = Color3.fromRGB(120, 255, 120),
 	Text = "0",
-})
+}, { gradient = "gold", ratio = 0.12 })
 
 local shown = 0 -- what the counter displays (catches up as coins land)
 local function setShown(v: number)
 	shown = v
-	coinText.Text = tostring(math.floor(v))
+	local n = math.floor(v)
+	coinText.Text = if n >= 10000 then string.format("%.1fK", n / 1000) else tostring(n)
 end
 
 local function coinsValue(): IntValue?
@@ -636,41 +701,33 @@ local function coinsValue(): IntValue?
 	return stats and stats:FindFirstChild("Coins") :: IntValue?
 end
 
--- Coins pop out around the middle of the screen and fly into the counter.
+-- Coins pop out around the middle of the screen and fly into the counter, clinking up in pitch.
 local function flyCoins(amount: number)
 	local count = math.clamp(math.floor(amount / 3), 3, 24)
 	local target = coinIcon.AbsolutePosition + coinIcon.AbsoluteSize / 2
 	local per = amount / count
 	for i = 1, count do
 		task.delay(i * 0.04, function()
-			local coin = Instance.new("TextLabel")
-			coin.AnchorPoint = Vector2.new(0.5, 0.5)
-			coin.Size = UDim2.fromOffset(34, 34)
-			coin.Position = UDim2.new(0.5, math.random(-220, 220), 0.5, math.random(-120, 120))
-			coin.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
-			coin.Text = "$"
-			coin.Font = Enum.Font.FredokaOne
-			coin.TextScaled = true
-			coin.TextColor3 = Color3.fromRGB(150, 100, 0)
-			coin.ZIndex = 20
-			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(1, 0)
-			c.Parent = coin
-			local st = Instance.new("UIStroke")
-			st.Color = Color3.fromRGB(200, 140, 0)
-			st.Thickness = 3
-			st.Parent = coin
-			coin.Parent = gui
-			local tw = TweenService:Create(coin, TweenInfo.new(0.55 + math.random() * 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			local coin = Parts.new("ImageLabel", {
+				BackgroundTransparency = 1,
+				Image = Theme.image("Coin"),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(42, 42),
+				Position = UDim2.new(0.5, math.random(-220, 220), 0.5, math.random(-120, 120)),
+				Rotation = math.random(-30, 30),
+				ZIndex = 35,
+			}, gui)
+			local tw = Parts.tween(coin, 0.55 + math.random() * 0.35, {
 				Position = UDim2.fromOffset(target.X, target.Y),
-				Size = UDim2.fromOffset(20, 20),
-			})
-			tw:Play()
+				Size = UDim2.fromOffset(26, 26),
+				Rotation = 0,
+			}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 			tw.Completed:Connect(function()
 				coin:Destroy()
 				setShown(shown + per)
+				Parts.play("Coin", 1 + math.min(i, 16) * 0.03, 0.3)
 				coinIconScale.Scale = 1.25
-				TweenService:Create(coinIconScale, TweenInfo.new(0.15), { Scale = 1 }):Play()
+				Parts.tween(coinIconScale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
 				local v = coinsValue()
 				if v and math.abs(shown - v.Value) < 0.5 then
 					setShown(v.Value)
@@ -704,92 +761,88 @@ task.spawn(function()
 end)
 
 ------------------------------------------------------------------------
--- Shop window: Clubs and Decorations tabs, one card per item in Config
+-- Shop window: Weapons and Decorations tabs, one card per item in Config
 ------------------------------------------------------------------------
 
-local shop = Instance.new("Frame")
-shop.Name = "ShopWindow"
-shop.Size = UDim2.fromOffset(1000, 690) -- SHOP_W x SHOP_H; scaled to fit by fitShop()
-shop.Position = UDim2.fromScale(0.5, 0.5)
-shop.AnchorPoint = Vector2.new(0.5, 0.5)
-shop.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
-shop.Visible = false
-shop.ZIndex = 10
-shop.Parent = gui
-local shc = Instance.new("UICorner")
-shc.CornerRadius = UDim.new(0, 16)
-shc.Parent = shop
-local shopScale = Instance.new("UIScale")
-shopScale.Parent = shop
-local SHOP_W, SHOP_H = 1000, 690
-local CARD_W, CARD_H, CARD_GAP, PER_ROW = 300, 282, 18, 3
+local SHOP_W, SHOP_H = 1000, 640
+local CARD_W, CARD_H, CARD_GAP, PER_ROW = 214, 250, 16, 4
+local setDim = Parts.dim(gui, 9)
+local shopPanel = Parts.panel(gui, {
+	Name = "ShopWindow",
+	Size = UDim2.fromOffset(SHOP_W, SHOP_H),
+	Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Visible = false,
+	ZIndex = 10,
+}, { title = "Decorations", icon = Theme.item("Star"), ribbon = "Red", top = 74, ribbonWidth = 340 })
+local shop = shopPanel.holder
+local shopScale = shopPanel.scale
+local shopTitle = shopPanel.title
+local closeBtn = shopPanel.close :: any
 
 -- Largest scale (<= 1) at which the shop fits on screen below Roblox's top bar, clear of a
 -- phone's notch / rounded corners, and centred in the space that's left.
+local layout: UIGridLayout = Instance.new("UIGridLayout") -- set up with the cards below
+
+local function shopItemCount(): number
+	local most = 0
+	for _, list in { Config.Clubs, Config.Decorations } do
+		local n = 0
+		for _, def in list do
+			if not def.free and def.kind ~= "axe" then -- same filter as buildCards
+				n += 1
+			end
+		end
+		most = math.max(most, n)
+	end
+	return most
+end
+
 local function fitShop(): number
 	local screen = gui.AbsoluteSize
 	if screen.X < 1 then
 		return 1
 	end
 	local GuiService = game:GetService("GuiService")
-	local top = math.max(GuiService.TopbarInset.Max.Y, 36) + 6
-	local side = if screen.X < 1000 then 56 else 24 -- notch / rounded corners on phones
-	local bottom = if screen.Y < 500 then 8 else 24
-	local scale = math.min(1, (screen.X - side * 2) / SHOP_W, (screen.Y - top - bottom) / SHOP_H)
+	local top = math.max(GuiService.TopbarInset.Max.Y, 36) + 40 -- room for the title ribbon
+	local sideRoom = if screen.X < 1000 then 56 else 24 -- notch / rounded corners on phones
+	local bottom = if screen.Y < 500 then 12 else 28
+	-- short landscape screens (phones): one wide row instead of two, so the cards and their
+	-- buttons come out bigger
+	local perRow = if screen.Y < 500 then 5 else PER_ROW
+	local rows = math.max(1, math.ceil(shopItemCount() / perRow))
+	local w = perRow * CARD_W + (perRow - 1) * CARD_GAP + (SHOP_W - (PER_ROW * CARD_W + (PER_ROW - 1) * CARD_GAP))
+	local h = rows * CARD_H + (rows - 1) * (CARD_GAP + 4) + (SHOP_H - (2 * CARD_H + CARD_GAP + 4))
+	shop.Size = UDim2.fromOffset(w, h)
+	layout.FillDirectionMaxCells = perRow
+	local scale = math.min(1, (screen.X - sideRoom * 2) / w, (screen.Y - top - bottom) / h)
 	shop.Position = UDim2.new(0.5, 0, 0, top + (screen.Y - top - bottom) / 2)
 	return math.max(scale, 0.3)
 end
-local sizeLimit = Instance.new("UISizeConstraint")
-sizeLimit.MaxSize = Vector2.new(SHOP_W, SHOP_H)
-sizeLimit.Parent = shop
 
-local shopTitle = label(shop, { Size = UDim2.fromOffset(150, 54), Position = UDim2.fromOffset(24, 14), Text = "Shop", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "Close"
-closeBtn.Size = UDim2.fromOffset(54, 54)
-closeBtn.Position = UDim2.new(1, -68, 0, 14)
-closeBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.FredokaOne
-closeBtn.TextScaled = true
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.ZIndex = 11
-local cc = Instance.new("UICorner")
-cc.CornerRadius = UDim.new(0, 10)
-cc.Parent = closeBtn
-closeBtn.Parent = shop
-
-local tabs: { [string]: TextButton } = {}
+local tabs: { [string]: any } = {}
 local currentTab = "Decorations"
 local cards = Instance.new("Frame")
+cards.Name = "Cards"
 cards.BackgroundTransparency = 1
-cards.Size = UDim2.new(1, -40, 1, -104)
-cards.Position = UDim2.fromOffset(20, 88)
-cards.ZIndex = 11
-cards.Parent = shop
-local layout = Instance.new("UIGridLayout")
+cards.Size = UDim2.new(1, -24, 1, -24)
+cards.Position = UDim2.fromOffset(12, 14)
+cards.Parent = shopPanel.inner
 layout.CellSize = UDim2.fromOffset(CARD_W, CARD_H)
-layout.CellPadding = UDim2.fromOffset(CARD_GAP, CARD_GAP)
+layout.CellPadding = UDim2.fromOffset(CARD_GAP, CARD_GAP + 4)
 layout.FillDirectionMaxCells = PER_ROW
 layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 layout.VerticalAlignment = Enum.VerticalAlignment.Top
 layout.SortOrder = Enum.SortOrder.LayoutOrder -- cheapest first
 layout.Parent = cards
 
-local function makeTab(name: string, x: number)
-	local b = Instance.new("TextButton")
-	b.Name = name .. "Tab"
-	b.Size = UDim2.fromOffset(220, 54)
-	b.Position = UDim2.fromOffset(x, 14)
-	b.Font = Enum.Font.FredokaOne
-	b.TextScaled = true
-	b.Text = name
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.ZIndex = 11
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 10)
-	c.Parent = b
-	b.Parent = shop
+local function makeTab(name: string, text: string, x: number)
+	local b = Parts.button(shop, {
+		Name = name .. "Tab",
+		Size = UDim2.fromOffset(190, 50),
+		Position = UDim2.new(1, -x, 0, 12),
+		ZIndex = 3,
+	}, { tone = "wood", text = text, lip = 5, radius = 12 })
 	tabs[name] = b
 	return b
 end
@@ -813,71 +866,25 @@ local function decoNear(): boolean
 	return false
 end
 
-local cardButtons: { { button: TextButton, def: any, kind: string } } = {}
-
--- The real Blender prop in a little turntable view, when the server has published it.
-local function meshIcon(def: any, parent: Instance): boolean
-	local assets = ReplicatedStorage:FindFirstChild("PropAssets")
-	local proto = assets and assets:FindFirstChild(def.id) :: BasePart?
-	if not proto then
-		return false
+-- one line under the item's name: what it does
+local function blurb(def: any): string
+	if def.roundBonus then
+		return `+{def.roundBonus} coins a round`
+	elseif def.kind == "club" then
+		return if def.durability then `Knocks beavers back, {def.durability} hits` else "Knocks beavers back"
+	elseif def.kind == "wand" then
+		return `Freezes beavers, {def.charges} shots`
+	elseif def.kind == "bomb" then
+		return "Blasts every beaver nearby"
+	elseif def.kind == "coal" then
+		return "Feeds your train"
+	elseif def.kind == "axe" then
+		return "Chop your tree for coins"
 	end
-	local vp = Instance.new("ViewportFrame")
-	vp.Size = UDim2.fromOffset(124, 124)
-	vp.Position = UDim2.new(0.5, -62, 0, 6)
-	vp.BackgroundTransparency = 1
-	vp.LightDirection = Vector3.new(-1, -1.5, -0.6)
-	vp.Ambient = Color3.fromRGB(170, 165, 160)
-	vp.ZIndex = 12
-	local model = Instance.new("Model")
-	local copy = proto:Clone()
-	copy.Parent = model
-	if def.id == "Bulb" then
-		copy.Color = Color3.fromRGB(230, 40, 40)
-	end
-	model.Parent = vp
-	local cf, size = model:GetBoundingBox()
-	local cam = Instance.new("Camera")
-	local d = size.Magnitude * 1.05
-	local tilt = if def.id == "Garland" then 0.75 else 0.15
-	cam.FieldOfView = 40
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0.35, tilt, -1).Unit * d, cf.Position)
-	cam.Parent = vp
-	vp.CurrentCamera = cam
-	vp.Parent = parent
-	return true
+	return ""
 end
 
-local function iconFor(kind: string, def: any, parent: Instance)
-	if meshIcon(def, parent) then
-		return
-	end
-	-- gray box swatches until the real meshes exist
-	local f = Instance.new("Frame")
-	f.Size = UDim2.fromOffset(70, 70)
-	f.Position = UDim2.new(0.5, -35, 0, 12)
-	f.ZIndex = 12
-	f.BorderSizePixel = 0
-	if kind == "Clubs" then
-		f.BackgroundColor3 = def.color
-		f.Size = UDim2.fromOffset(16 + def.length * 3, 70)
-		f.Position = UDim2.new(0.5, -(16 + def.length * 3) / 2, 0, 12)
-	else
-		f.BackgroundColor3 = def.id == "Bulb" and Color3.fromRGB(230, 40, 40) or def.id == "CandyCane" and Color3.fromRGB(220, 30, 40) or def.id == "Garland" and Color3.fromRGB(210, 215, 225) or Color3.fromRGB(255, 210, 40)
-		local c = Instance.new("UICorner")
-		c.CornerRadius = def.id == "Bulb" and UDim.new(1, 0) or UDim.new(0, 6)
-		c.Parent = f
-		if def.id == "CandyCane" then
-			f.Size = UDim2.fromOffset(18, 70)
-			f.Position = UDim2.new(0.5, -9, 0, 12)
-		elseif def.id == "Star" then
-			f.Rotation = 45
-			f.Size = UDim2.fromOffset(56, 56)
-			f.Position = UDim2.new(0.5, -28, 0, 19)
-		end
-	end
-	f.Parent = parent
-end
+local cardButtons: { { button: any, def: any, kind: string } } = {}
 
 local function buildCards(kind: string)
 	for _, c in cards:GetChildren() do
@@ -888,56 +895,38 @@ local function buildCards(kind: string)
 	table.clear(cardButtons)
 	local list = {}
 	for _, def in (kind == "Clubs" and Config.Clubs or Config.Decorations) do
-		if not def.free then -- (everyone already has the Stick)
+		if not def.free and def.kind ~= "axe" then -- (everyone has the Stick; the King Beaver sells the Axe)
 			table.insert(list, def)
 		end
 	end
+	local scales = {}
 	for i, def in list do
-		local card = Instance.new("Frame")
-		card.Name = def.id
-		card.LayoutOrder = i
-		card.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		card.BackgroundColor3 = Color3.fromRGB(70, 70, 78)
-		card.ZIndex = 11
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, 12)
-		c.Parent = card
-		card.Parent = cards
-		iconFor(kind, def, card)
-		label(card, { Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 130), Text = def.name, ZIndex = 12 })
-		local stats = kind == "Clubs" and (def.blurb or "") or `+{def.roundBonus} coins each round your tree stands`
-		local blurb = label(card, {
-			Size = UDim2.new(1, -24, 0, 44),
-			Position = UDim2.fromOffset(12, 166),
-			Text = stats,
-			TextColor3 = Color3.fromRGB(225, 225, 230),
-			TextWrapped = true,
-			ZIndex = 12,
-		})
-		local cap = Instance.new("UITextSizeConstraint")
-		cap.MaxTextSize = 22
-		cap.MinTextSize = 14
-		cap.Parent = blurb
-		local b = Instance.new("TextButton")
-		b.Name = "Buy"
-		b.Size = UDim2.new(1, -28, 0, 46)
-		b.Position = UDim2.new(0, 14, 1, -58)
-		b.Font = Enum.Font.FredokaOne
-		b.TextScaled = true
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.ZIndex = 12
-		local bc = Instance.new("UICorner")
-		bc.CornerRadius = UDim.new(0, 10)
-		bc.Parent = b
-		b.Parent = card
-		b.Activated:Connect(function()
+		local card = Parts.itemCard(cards, {
+			Name = def.id,
+			LayoutOrder = i,
+			Size = UDim2.fromOffset(CARD_W, CARD_H),
+		}, { id = def.id, name = def.name, rarity = def.rarity, sub = blurb(def), price = def.price })
+		card.priceRow.Visible = false -- the buy button carries the price
+		-- the buy button is taller than the price row it replaces: lift the name and blurb clear of it
+		card.name.Position = UDim2.new(0, 8, 1, -104)
+		card.sub.Position = UDim2.new(0, 8, 1, -76)
+		local b = Parts.button(card.body, {
+			Name = "Buy",
+			Size = UDim2.new(1, -40, 0, 46),
+			Position = UDim2.new(0, 28, 1, -54),
+			ZIndex = 3,
+		}, { tone = "green", text = tostring(def.price), icon = Theme.image("Coin"), lip = 5, radius = 12, sound = "Buy" })
+		b:onClick(function()
 			Remotes.Buy:FireServer(kind, def.id)
 			if kind == "Decorations" then
 				shop.Visible = false -- go carry it to your tree
+				setDim(false)
 			end
 		end)
 		table.insert(cardButtons, { button = b, def = def, kind = kind })
+		table.insert(scales, card.scale)
 	end
+	Parts.stagger(scales)
 end
 
 local function refreshCards()
@@ -945,21 +934,36 @@ local function refreshCards()
 	local coins = v and v.Value or 0
 	local holding = player:GetAttribute("Holding") or ""
 	for _, entry in cardButtons do
-		local ok, text = true, `Buy  ${entry.def.price}`
+		local ok, text = true, tostring(entry.def.price)
 		if coins < entry.def.price then
-			ok, text = false, `Need ${entry.def.price}`
+			ok, text = false, `Need {entry.def.price}`
 		elseif not decoNear() then
 			ok, text = false, "Go to a cart"
 		elseif entry.kind == "Decorations" and holding ~= "" then
 			ok, text = false, "Hands full"
 		end
-		entry.button.Text = text
-		entry.button.AutoButtonColor = ok
-		entry.button.Active = ok
-		entry.button.BackgroundColor3 = ok and Color3.fromRGB(60, 170, 80) or Color3.fromRGB(110, 110, 115)
+		entry.button:setText(text)
+		entry.button:setEnabled(ok)
 	end
 	for name, b in tabs do
-		b.BackgroundColor3 = name == currentTab and Color3.fromRGB(90, 130, 220) or Color3.fromRGB(80, 80, 88)
+		b:setTone(if name == currentTab then "snow" else "wood")
+	end
+end
+
+local function showTab(name: string)
+	currentTab = name
+	shopTitle.Text = if name == "Clubs" then "Weapons" else "Decorations"
+	if shopPanel.icon then
+		shopPanel.icon.Image = Theme.item(if name == "Clubs" then "BigClub" else "Star")
+	end
+	buildCards(name)
+	refreshCards()
+end
+
+local function closeShop()
+	if shop.Visible then
+		shop.Visible = false
+		setDim(false)
 	end
 end
 
@@ -967,28 +971,21 @@ local function openShop(tab: string?)
 	if isBeaver() then
 		return
 	end
-	-- each cart only sells its own items
-	currentTab = tab or currentTab
-	shopTitle.Text = "Shop"
-	buildCards(currentTab)
-	refreshCards()
+	showTab(tab or currentTab)
 	shop.Visible = true
-	local fit = fitShop()
-	shopScale.Scale = 0.6 * fit
-	TweenService:Create(shopScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
+	setDim(true)
+	Parts.popIn(shopScale, fitShop())
 end
 
-closeBtn.Activated:Connect(function()
-	shop.Visible = false
-end)
+closeBtn:onClick(closeShop)
 -- one window, two tabs (both carts sell both)
-makeTab("Clubs", 200).Text = "Weapons"
-makeTab("Decorations", 436)
+makeTab("Decorations", "Decorations", 520)
+makeTab("Clubs", "Weapons", 318)
 for name, b in tabs do
-	b.Activated:Connect(function()
-		currentTab = name
-		buildCards(name)
-		refreshCards()
+	b:onClick(function()
+		if currentTab ~= name then
+			showTab(name)
+		end
 	end)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -996,11 +993,9 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		shopScale.Scale = fitShop() -- rotation / window resize
 	end
 end)
-shopBtn.Activated:Connect(function()
-	if shop.Visible then
-		shop.Visible = false
-	else
-		openShop(nil)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.Escape then
+		closeShop()
 	end
 end)
 Remotes.OpenShop.OnClientEvent:Connect(function(tab)
@@ -1014,7 +1009,7 @@ task.spawn(function()
 		end
 		side.Visible = not isBeaver()
 		if isBeaver() then
-			shop.Visible = false
+			closeShop()
 		end
 	end
 end)
@@ -1063,15 +1058,32 @@ end)
 -- First-time tutorial: step text and chevrons on the ground
 ------------------------------------------------------------------------
 
-local stepLabel = label(gui, {
+-- the step: a snow card under the round sign, with the star hanging off its left end
+local stepCard, stepBody = Parts.box(gui, {
 	Name = "TutorialStep",
-	Size = UDim2.fromScale(0.5, 0.06),
-	Position = UDim2.fromScale(0.5, 0.075),
+	Size = UDim2.fromOffset(560, 50),
+	Position = UDim2.new(0.5, 0, 0, 116),
 	AnchorPoint = Vector2.new(0.5, 0),
-	TextColor3 = Color3.fromRGB(255, 225, 60),
-	Text = "",
 	Visible = false,
-})
+	ZIndex = 3,
+}, { kind = "snow", radius = 16, shadow = 5 })
+Parts.bindScale(Parts.new("UIScale", {}, stepCard))
+Parts.new("ImageLabel", {
+	BackgroundTransparency = 1,
+	Image = Theme.item("Star"),
+	Size = UDim2.fromOffset(62, 62),
+	Position = UDim2.fromOffset(-26, -10),
+	Rotation = -12,
+	ZIndex = 4,
+}, stepCard)
+local stepLabel = label(stepBody, {
+	Name = "Text",
+	Size = UDim2.new(1, -60, 0, 30),
+	Position = UDim2.fromOffset(44, 10),
+	TextColor3 = Theme.Ink,
+	Text = "",
+}, { noStroke = true })
+local lastStepText = ""
 
 local chevronFolder = Instance.new("Folder")
 chevronFolder.Name = "TutorialChevrons"
@@ -1106,11 +1118,24 @@ end
 RunService.RenderStepped:Connect(function()
 	local step = player:GetAttribute("TutorialStep") or 0
 	local targetPos = player:GetAttribute("TutorialTarget")
+	if step == 0 then
+		targetPos = player:GetAttribute("GuideTarget") -- bought an axe: to your tree, then the log back to the King
+	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	stepLabel.Visible = step > 0
-	stepLabel.Text = player:GetAttribute("TutorialText") or ""
+	stepCard.Visible = step > 0
+	local stepText = player:GetAttribute("TutorialText") or ""
+	if stepText ~= lastStepText then
+		lastStepText = stepText
+		stepLabel.Text = stepText
+		if step > 0 then
+			-- a new step: the card bounces and chimes
+			stepCard.Rotation = -3
+			Parts.tween(stepCard, 0.5, { Rotation = 0 }, Enum.EasingStyle.Elastic)
+			Parts.play("Hover", 0.8, 0.5)
+		end
+	end
 	local used = 0
-	if step > 0 and typeof(targetPos) == "Vector3" and root then
+	if typeof(targetPos) == "Vector3" and root and not isBeaver() then
 		local from = Vector3.new(root.Position.X, 0.3, root.Position.Z)
 		local to = Vector3.new(targetPos.X, 0.3, targetPos.Z)
 		local path = to - from
@@ -1151,32 +1176,30 @@ do
 
 	local marker = Instance.new("BillboardGui")
 	marker.Name = "MyTreeMarker"
-	marker.Size = UDim2.fromOffset(220, 74)
+	marker.Size = UDim2.fromOffset(250, 120)
 	marker.AlwaysOnTop = false -- above the treetop, so nothing hides it; never drawn over you
 	marker.LightInfluence = 0
 	marker.MaxDistance = 2000
 	marker.ResetOnSpawn = false
-	local mText = Instance.new("TextLabel")
-	mText.BackgroundTransparency = 1
-	mText.Size = UDim2.new(1, 0, 0, 40)
-	mText.Font = Enum.Font.FredokaOne
-	mText.TextScaled = true
-	mText.TextColor3 = GOLD
-	mText.TextStrokeColor3 = Color3.fromRGB(58, 34, 18)
-	mText.TextStrokeTransparency = 0
-	mText.Text = `{player.Name}'s tree`
-	mText.Parent = marker
-	local arrow = Instance.new("TextLabel")
-	arrow.BackgroundTransparency = 1
-	arrow.Position = UDim2.fromOffset(0, 38)
-	arrow.Size = UDim2.new(1, 0, 0, 34)
-	arrow.Font = Enum.Font.FredokaOne
-	arrow.TextScaled = true
-	arrow.TextColor3 = GOLD
-	arrow.TextStrokeColor3 = Color3.fromRGB(58, 34, 18)
-	arrow.TextStrokeTransparency = 0
-	arrow.Text = "▼"
-	arrow.Parent = marker
+	-- a gold ribbon with your name, and the red pointer under it
+	Parts.ribbon(marker, { Size = UDim2.fromOffset(250, 62) }, "Gold", `{player.Name}'s tree`)
+	local arrow = Parts.new("ImageLabel", {
+		BackgroundTransparency = 1,
+		Image = Theme.image("Arrow"),
+		Size = UDim2.fromOffset(48, 48),
+		Position = UDim2.new(0.5, 0, 0, 62),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Rotation = 180,
+	}, marker)
+	task.spawn(function()
+		-- a slow bob, so it reads as a marker and not part of the world
+		while marker.Parent do
+			Parts.tween(arrow, 0.6, { Position = UDim2.new(0.5, 0, 0, 70) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(0.6)
+			Parts.tween(arrow, 0.6, { Position = UDim2.new(0.5, 0, 0, 60) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(0.6)
+		end
+	end)
 	marker.Parent = player:WaitForChild("PlayerGui")
 
 	local function texts(plot: Instance): (TextLabel?, TextLabel?)
@@ -1292,151 +1315,108 @@ end
 ------------------------------------------------------------------------
 
 do
-	local bagBtn = Instance.new("TextButton")
+	-- the dock button: the sack itself, a wooden tag under it, the B key, and a count badge
+	local bagBtn = Instance.new("Frame")
 	bagBtn.Name = "BagButton"
-	bagBtn.Size = UDim2.fromOffset(64, 64)
-	bagBtn.Position = UDim2.fromOffset(0, 60)
-	bagBtn.BackgroundColor3 = Color3.fromRGB(150, 95, 55)
-	bagBtn.Text = ""
-	bagBtn.AutoButtonColor = true
-	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(0, 14)
-	bc.Parent = bagBtn
-	local bs = Instance.new("UIStroke")
-	bs.Thickness = 3
-	bs.Color = Color3.fromRGB(80, 48, 25)
-	bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	bs.Parent = bagBtn
-	label(bagBtn, { Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.06), Text = "🎒", TextStrokeTransparency = 1 })
+	bagBtn.Size = UDim2.fromOffset(82, 92)
+	bagBtn.Position = UDim2.fromOffset(0, 70)
+	bagBtn.BackgroundTransparency = 1
 	bagBtn.Parent = side
+	local bagScale = Parts.new("UIScale", {}, bagBtn)
+	local sack = Parts.new("ImageLabel", {
+		Name = "Sack",
+		BackgroundTransparency = 1,
+		Image = Theme.image("Sack"),
+		Size = UDim2.fromOffset(76, 76),
+		Position = UDim2.fromOffset(3, 0),
+	}, bagBtn)
+	local _, tagBody = Parts.box(bagBtn, {
+		Name = "Tag",
+		Size = UDim2.fromOffset(62, 26),
+		Position = UDim2.new(0.5, 0, 1, -24),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Rotation = -3,
+		ZIndex = 2,
+	}, { kind = "wood", radius = 7, shadow = 3, stroke = 2.5 })
+	label(tagBody, { Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 3), Text = "Bag" }, { ratio = 0.16 })
+	Parts.keyHint(bagBtn, "B", { Position = UDim2.new(1, 4, 0, 4) })
 	-- how many are in it
-	local badge = label(bagBtn, {
-		Size = UDim2.fromOffset(30, 30),
-		Position = UDim2.new(1, -18, 0, -12),
-		BackgroundTransparency = 0,
-		BackgroundColor3 = Color3.fromRGB(220, 50, 50),
-		Text = "0",
-		ZIndex = 3,
-	})
-	local bdc = Instance.new("UICorner")
-	bdc.CornerRadius = UDim.new(1, 0)
-	bdc.Parent = badge
+	local badge = Parts.badge(bagBtn, { Position = UDim2.new(1, 8, 0, 34) })
+	local hit = Parts.new("TextButton", { Name = "Hit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 8 }, bagBtn)
+	hit.MouseEnter:Connect(function()
+		Parts.tween(bagScale, 0.12, { Scale = 1.08 }, Enum.EasingStyle.Back)
+		Parts.tween(sack, 0.25, { Rotation = -8 }, Enum.EasingStyle.Back)
+	end)
+	hit.MouseLeave:Connect(function()
+		Parts.tween(bagScale, 0.12, { Scale = 1 })
+		Parts.tween(sack, 0.25, { Rotation = 0 }, Enum.EasingStyle.Back)
+	end)
 
-	local panel = Instance.new("Frame")
-	panel.Name = "Bag"
-	panel.Size = UDim2.fromOffset(470, 330)
-	panel.Position = UDim2.new(0, 96, 0.42, -40)
-	panel.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
-	panel.Visible = false
-	panel.ZIndex = 8
-	panel.Parent = gui
-	local pc = Instance.new("UICorner")
-	pc.CornerRadius = UDim.new(0, 16)
-	pc.Parent = panel
-	label(panel, { Size = UDim2.fromOffset(260, 44), Position = UDim2.fromOffset(18, 10), Text = "Your bag", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 })
-	local close = Instance.new("TextButton")
-	close.Size = UDim2.fromOffset(44, 44)
-	close.Position = UDim2.new(1, -56, 0, 10)
-	close.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-	close.Text = "X"
-	close.Font = Enum.Font.FredokaOne
-	close.TextScaled = true
-	close.TextColor3 = Color3.new(1, 1, 1)
-	close.ZIndex = 9
-	local cc2 = Instance.new("UICorner")
-	cc2.CornerRadius = UDim.new(0, 10)
-	cc2.Parent = close
-	close.Parent = panel
-	local hint = label(panel, {
-		Size = UDim2.new(1, -36, 0, 24),
-		Position = UDim2.fromOffset(18, 56),
-		Text = "Pick one to hold it, then press E at your tree",
-		TextColor3 = Color3.fromRGB(210, 210, 215),
+	local bag = Parts.panel(gui, {
+		Name = "Bag",
+		Size = UDim2.fromOffset(580, 392),
+		Position = UDim2.new(0, 130, 0.4, -40),
+		Visible = false,
+		ZIndex = 8,
+	}, { title = "Your bag", icon = Theme.image("Sack"), ribbon = "Green", top = 56, ribbonWidth = 290 })
+	local panel = bag.holder
+	label(bag.inner, {
+		Name = "Hint",
+		Size = UDim2.new(1, -28, 0, 22),
+		Position = UDim2.fromOffset(14, 10),
+		Text = forDevice("Pick one to hold it, then press E at your tree"),
+		TextColor3 = Theme.Soft,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 9,
-	})
-	hint.TextScaled = true
+	}, { noStroke = true })
 
 	local grid = Instance.new("Frame")
 	grid.BackgroundTransparency = 1
-	grid.Size = UDim2.new(1, -36, 0, 160)
-	grid.Position = UDim2.fromOffset(18, 88)
-	grid.ZIndex = 9
-	grid.Parent = panel
+	grid.Size = UDim2.new(1, -28, 0, 176)
+	grid.Position = UDim2.fromOffset(14, 42)
+	grid.Parent = bag.inner
 	local gl = Instance.new("UIListLayout")
 	gl.FillDirection = Enum.FillDirection.Horizontal
+	gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	gl.Padding = UDim.new(0, 12)
 	gl.SortOrder = Enum.SortOrder.LayoutOrder
 	gl.Parent = grid
 
-	local slots: { [string]: { frame: TextButton, count: TextLabel } } = {}
-	local holders: { [string]: Frame } = {}
-	-- 3D icons: the prop meshes reach ReplicatedStorage a few seconds after joining, so
-	-- (re)draw them whenever the bag opens until they're the real thing
-	local function drawIcon(def: any)
-		local holder = holders[def.id]
-		if holder:FindFirstChildOfClass("ViewportFrame") then
-			return
-		end
-		holder:ClearAllChildren()
-		iconFor("Decorations", def, holder)
-		for _, d in holder:GetDescendants() do
-			if d:IsA("GuiObject") then
-				d.ZIndex = 10
-			end
-		end
-		local vp = holder:FindFirstChildOfClass("ViewportFrame")
-		if vp then
-			vp.Size = UDim2.fromOffset(88, 88)
-			vp.Position = UDim2.new(0.5, -44, 0, 4)
-		end
-	end
+	local slots: { [string]: { card: any, count: TextLabel } } = {}
+	local cardScales = {}
 	for i, def in Config.Decorations do
-		local cell = Instance.new("TextButton")
-		cell.Name = def.id
-		cell.LayoutOrder = i
-		cell.Size = UDim2.fromOffset(98, 150)
-		cell.BackgroundColor3 = Color3.fromRGB(70, 70, 78)
-		cell.Text = ""
-		cell.AutoButtonColor = true
-		cell.ZIndex = 9
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, 12)
-		c.Parent = cell
-		cell.Parent = grid
-		local holder = Instance.new("Frame")
-		holder.BackgroundTransparency = 1
-		holder.Size = UDim2.fromOffset(98, 96)
-		holder.ZIndex = 10
-		holder.Parent = cell
-		holders[def.id] = holder
-		drawIcon(def)
-		label(cell, { Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 94), Text = def.name, ZIndex = 10 })
-		local count = label(cell, { Size = UDim2.new(1, -10, 0, 26), Position = UDim2.fromOffset(5, 118), Text = "x0", TextColor3 = Color3.fromRGB(255, 210, 80), ZIndex = 10 })
+		local card = Parts.itemCard(grid, {
+			Name = def.id,
+			LayoutOrder = i,
+			Size = UDim2.fromOffset(120, 168),
+		}, { id = def.id, name = def.name, rarity = def.rarity, compact = true })
+		card.coin.Visible = false
+		local cell = Parts.new("TextButton", { Name = "Hit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 8 }, card.holder)
+		cell.MouseEnter:Connect(function()
+			Parts.tween(card.scale, 0.12, { Scale = 1.05 }, Enum.EasingStyle.Back)
+		end)
+		cell.MouseLeave:Connect(function()
+			Parts.tween(card.scale, 0.12, { Scale = 1 })
+		end)
 		cell.Activated:Connect(function()
 			if (player:GetAttribute("Inv_" .. def.id) or 0) > 0 then
+				Parts.play("Click")
 				Remotes.TakeDecoration:FireServer(def.id)
 				panel.Visible = false -- off to the tree with it
+			else
+				Parts.play("Error")
+				Parts.shake(card.holder)
 			end
 		end)
-		slots[def.id] = { frame = cell, count = count }
+		slots[def.id] = { card = card, count = card.price }
+		table.insert(cardScales, card.scale)
 	end
 
-	local hangAll = Instance.new("TextButton")
-	hangAll.Name = "HangAll"
-	hangAll.Size = UDim2.new(1, -36, 0, 54)
-	hangAll.Position = UDim2.new(0, 18, 1, -68)
-	hangAll.BackgroundColor3 = Color3.fromRGB(60, 170, 80)
-	hangAll.Font = Enum.Font.FredokaOne
-	hangAll.TextScaled = true
-	hangAll.TextColor3 = Color3.new(1, 1, 1)
-	hangAll.Text = "Hang all on my tree"
-	hangAll.ZIndex = 9
-	local hc = Instance.new("UICorner")
-	hc.CornerRadius = UDim.new(0, 12)
-	hc.Parent = hangAll
-	hangAll.Parent = panel
-	hangAll.Activated:Connect(function()
+	local hangAll = Parts.button(bag.inner, {
+		Name = "HangAll",
+		Size = UDim2.new(1, -90, 0, 60),
+		Position = UDim2.new(0, 62, 1, -76),
+	}, { tone = "green", text = "Hang all on my tree", icon = Theme.item("Star") })
+	hangAll:onClick(function()
 		Remotes.DecorateAll:FireServer()
 		panel.Visible = false
 	end)
@@ -1447,28 +1427,44 @@ do
 		end
 		panel.Visible = not panel.Visible
 		if panel.Visible then
-			for _, def in Config.Decorations do
-				drawIcon(def)
-			end
+			Parts.popIn(bag.scale, Parts.deviceScale())
+			Parts.stagger(cardScales)
+		else
+			Parts.play("Close")
 		end
 	end
-	bagBtn.Activated:Connect(toggleBag)
-	-- B opens the bag too (not while typing in chat or a text box)
+	hit.Activated:Connect(function()
+		Parts.play("Click")
+		toggleBag()
+	end)
+	-- B opens the bag too (not while typing in chat or a text box); Escape closes it
 	game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
-		if not processed and input.KeyCode == Enum.KeyCode.B then
+		if processed then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.B then
 			toggleBag()
+		elseif input.KeyCode == Enum.KeyCode.Escape and panel.Visible then
+			panel.Visible = false
 		end
 	end)
-	close.Activated:Connect(function()
+	;(bag.close :: any):onClick(function()
 		panel.Visible = false
 	end)
 
 	local plotsFolder = workspace:WaitForChild("GrayBox"):WaitForChild("Plots")
+	local lastTotal = 0
 	task.spawn(function()
 		while true do
 			local total = player:GetAttribute("InvTotal") or 0
 			badge.Text = tostring(total)
 			badge.Visible = total > 0
+			if total > lastTotal then
+				-- something went in: the sack bounces
+				bagScale.Scale = 1.25
+				Parts.tween(bagScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+			lastTotal = total
 			bagBtn.Visible = not isBeaver()
 			if isBeaver() then
 				panel.Visible = false
@@ -1482,13 +1478,11 @@ do
 			for id, slot in slots do
 				local n = player:GetAttribute("Inv_" .. id) or 0
 				slot.count.Text = `x{n}`
-				slot.frame.BackgroundColor3 = if n > 0 then Color3.fromRGB(80, 80, 92) else Color3.fromRGB(58, 58, 64)
-				slot.frame.AutoButtonColor = n > 0
+				slot.card.art.ImageTransparency = if n > 0 then 0 else 0.55
 			end
 			local ok = total > 0 and planted
-			hangAll.Text = if total == 0 then "Bag is empty" elseif planted then `Hang all {total} on my tree` else "Plant your tree to hang them"
-			hangAll.BackgroundColor3 = if ok then Color3.fromRGB(60, 170, 80) else Color3.fromRGB(110, 110, 115)
-			hangAll.AutoButtonColor = ok
+			hangAll:setText(if total == 0 then "Bag is empty" elseif planted then `Hang all {total} on my tree` else "Plant your tree first")
+			hangAll:setEnabled(ok)
 			task.wait(0.25)
 		end
 	end)
@@ -1507,41 +1501,37 @@ do
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Chase"
-	panel.Size = UDim2.fromScale(0.5, 0.2)
-	panel.Position = UDim2.fromScale(0.5, 0.08)
+	panel.Size = UDim2.fromOffset(460, 230)
+	panel.Position = UDim2.new(0.5, 0, 0, 112)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.BackgroundTransparency = 1
 	panel.Visible = false
+	panel.ZIndex = 4
 	panel.Parent = gui
-	local title = label(panel, { Size = UDim2.fromScale(1, 0.32), Text = "CATCH THE THIEF!", TextColor3 = RED })
-	local eta = label(panel, { Size = UDim2.fromScale(1, 0.2), Position = UDim2.fromScale(0, 0.32), Text = "" })
-
-	-- the arrow: a shaft and a head, built from frames, inside a holder we rotate
-	local holder = Instance.new("Frame")
-	holder.Size = UDim2.fromOffset(110, 110)
-	holder.Position = UDim2.fromScale(0.5, 0.78)
-	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	holder.BackgroundTransparency = 1
-	holder.Parent = panel
-	local function bar(size: UDim2, pos: UDim2, rot: number)
-		local f = Instance.new("Frame")
-		f.Size = size
-		f.Position = pos
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Rotation = rot
-		f.BackgroundColor3 = RED
-		f.BorderSizePixel = 0
-		local st = Instance.new("UIStroke")
-		st.Thickness = 3
-		st.Color = Color3.new(1, 1, 1)
-		st.Parent = f
-		f.Parent = holder
+	Parts.bindScale(Parts.new("UIScale", {}, panel))
+	-- a red ribbon (green when you're carrying it home), the countdown, and the pointer
+	local ribbon, title = Parts.ribbon(panel, {
+		Size = UDim2.fromOffset(460, 115),
+		Rotation = -2,
+	}, "Red", "Catch the thief!")
+	local titleStroke = title:FindFirstChildOfClass("UIStroke") :: UIStroke
+	local ribbonColor = "Red"
+	local function setRibbon(c: string)
+		if c ~= ribbonColor then
+			ribbonColor = c
+			ribbon.Image = Theme.image("Ribbon_" .. c)
+			titleStroke.Color = if c == "Green" then Theme.GreenDark else Theme.RedDark
+		end
 	end
-	-- points up (toward -Y) at Rotation 0: a shaft, and a ^ head whose two arms meet at the tip.
-	-- (GUI Rotation is clockwise, so the left arm leans +45 and the right arm -45.)
-	bar(UDim2.fromOffset(16, 72), UDim2.fromOffset(55, 66), 0)
-	bar(UDim2.fromOffset(16, 52), UDim2.fromOffset(55 - 17, 12 + 17), 45)
-	bar(UDim2.fromOffset(16, 52), UDim2.fromOffset(55 + 17, 12 + 17), -45)
+	local eta = label(panel, { Size = UDim2.new(1, -60, 0, 30), Position = UDim2.fromOffset(30, 112), Text = "" }, { ratio = 0.12 })
+	local holder = Parts.new("ImageLabel", {
+		Name = "Pointer",
+		BackgroundTransparency = 1,
+		Image = Theme.image("Arrow"),
+		Size = UDim2.fromOffset(78, 78),
+		Position = UDim2.new(0.5, 0, 0, 186),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+	}, panel)
 
 	local outline = Instance.new("Highlight")
 	outline.Name = "StolenTree"
@@ -1566,9 +1556,9 @@ do
 			outline.Parent = workspace
 			panel.Visible = true
 			if again then
-				showBanner("Another beaver grabbed it!", "Get after it!", 1.8)
+				showBanner("Another beaver grabbed it!", "Get after it!", 1.8, "Red")
 			else
-				showBanner("Thief!", "Catch the beaver before it gets your tree to the lodge!", 2)
+				showBanner("Thief!", "Catch the beaver before it gets your tree to the lodge!", 2, "Red")
 			end
 		elseif kind == "dropped" and typeof(tree) == "Instance" then
 			chaseTree = tree :: Model
@@ -1576,7 +1566,7 @@ do
 			outline.Adornee = tree
 			outline.Parent = workspace
 			panel.Visible = true
-			showBanner("It dropped your tree!", "Run over and press E to pick it up", 2)
+			showBanner("It dropped your tree!", "Run over and press E to pick it up", 2, "Gold")
 		elseif kind == "picked" and typeof(tree) == "Instance" then
 			chaseTree = nil
 			homePlot = tree
@@ -1616,13 +1606,13 @@ do
 				dir = Vector2.new(0, 1)
 			end
 			holder.Rotation = math.deg(math.atan2(dir.X, -dir.Y))
-			title.Text = "REPLANT YOUR TREE!"
-			title.TextColor3 = Color3.fromRGB(120, 230, 120)
-			eta.Text = "Press E on your plot"
+			title.Text = "Replant your tree!"
+			setRibbon("Green")
+			eta.Text = forDevice("Press E on your plot")
 			eta.TextColor3 = Color3.new(1, 1, 1)
 			return
 		end
-		title.TextColor3 = RED
+		setRibbon("Red")
 		if not tree then
 			return
 		end
@@ -1645,13 +1635,279 @@ do
 		holder.Rotation = math.deg(math.atan2(dir.X, -dir.Y))
 		local left = tree:GetAttribute("LodgeEta")
 		if typeof(left) == "number" then
-			title.Text = "CATCH THE THIEF!"
+			title.Text = "Catch the thief!"
 			eta.Text = `Lodge in {left}s`
-			eta.TextColor3 = if left <= 3 then RED else Color3.new(1, 1, 1)
+			eta.TextColor3 = if left <= 3 then Color3.fromRGB(255, 190, 180) else Color3.new(1, 1, 1)
 		else
-			title.Text = "PICK UP YOUR TREE!"
+			title.Text = "Pick up your tree!"
 			eta.Text = "Get to it before another beaver does"
 			eta.TextColor3 = Color3.new(1, 1, 1)
 		end
+	end)
+end
+
+------------------------------------------------------------------------
+-- The King Beaver's axe: his E prompt opens a little yes / no offer. Buying equips the
+-- axe and the ground chevrons (GuideTarget, set by the server) lead you to your tree.
+------------------------------------------------------------------------
+
+do
+	local ProximityPromptService = game:GetService("ProximityPromptService")
+	local axeDef
+	for _, def in Config.Clubs do
+		if def.kind == "axe" then
+			axeDef = def
+		end
+	end
+	local price = axeDef and axeDef.price or 0
+
+	local axe = Parts.panel(gui, {
+		Name = "AxeOffer",
+		Size = UDim2.fromOffset(540, 214),
+		Position = UDim2.new(0.5, 0, 1, -92),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Visible = false,
+		ZIndex = 20,
+	}, { title = "King Beaver", icon = Theme.item("Axe"), ribbon = "Gold", closable = false, top = 40, ribbonWidth = 280 })
+	local offer = axe.holder
+	label(axe.inner, {
+		Size = UDim2.new(1, -24, 0, 34),
+		Position = UDim2.fromOffset(12, 12),
+		Text = "Buy an axe to go chop your tree down?",
+		TextColor3 = Theme.Ink,
+	}, { noStroke = true })
+	local yes = Parts.button(axe.inner, {
+		Size = UDim2.new(0.5, -30, 0, 66),
+		Position = UDim2.new(0, 22, 1, -84),
+	}, { tone = "green", text = `Buy {price}`, icon = Theme.image("Coin"), sound = "Buy" })
+	local no = Parts.button(axe.inner, {
+		Size = UDim2.new(0.5, -30, 0, 66),
+		Position = UDim2.new(0.5, 18, 1, -84),
+	}, { tone = "wood", text = "No thanks", sound = "Close" })
+
+	local at: Vector3? = nil -- where the King's prompt is
+	local function close()
+		offer.Visible = false
+		at = nil
+	end
+	local function refresh()
+		local v = coinsValue()
+		local ok = (v and v.Value or 0) >= price
+		yes:setText(if ok then `Buy {price}` else `Need {price}`)
+		yes:setEnabled(ok)
+	end
+
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		if prompt:GetAttribute("Action") ~= "BuyAxe" then
+			return
+		end
+		local att = prompt.Parent
+		at = if att and att:IsA("Attachment") then att.WorldPosition else nil
+		refresh()
+		offer.Visible = true
+		Parts.popIn(axe.scale, Parts.deviceScale())
+	end)
+	yes:onClick(function()
+		Remotes.BuyAxe:FireServer()
+		close()
+	end)
+	no:onClick(close)
+
+	-- walked off (or picked something up): the offer goes away
+	RunService.Heartbeat:Connect(function()
+		if not offer.Visible then
+			return
+		end
+		refresh()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local far = not root or not at or Vector3.new(root.Position.X - at.X, 0, root.Position.Z - at.Z).Magnitude > Config.KingBeaverRange + 4
+		if far or isBeaver() or (player:GetAttribute("Holding") or "") ~= "" then
+			close()
+		end
+	end)
+end
+
+------------------------------------------------------------------------
+-- Ice Wand: aimed where you click or tap, not where you face. The server picks the
+-- freezable beaver nearest that ray, with plenty of slack (Weapons.wandTarget).
+------------------------------------------------------------------------
+
+do
+	local UIS = game:GetService("UserInputService")
+	local lastTouch: Vector2? = nil
+	local lastTouchAt = 0
+	UIS.TouchStarted:Connect(function(input, processed)
+		if not processed then
+			lastTouch = Vector2.new(input.Position.X, input.Position.Y)
+			lastTouchAt = os.clock()
+		end
+	end)
+
+	local function aimRay(): Ray
+		local camera = workspace.CurrentCamera
+		if lastTouch and os.clock() - lastTouchAt < 0.5 then
+			return camera:ScreenPointToRay(lastTouch.X, lastTouch.Y) -- touch positions exclude the top bar inset
+		end
+		local m = UIS:GetMouseLocation()
+		return camera:ViewportPointToRay(m.X, m.Y)
+	end
+
+	local function hookWand(tool: Instance)
+		if tool:IsA("Tool") and tool:GetAttribute("Kind") == "wand" and not tool:GetAttribute("WandHooked") then
+			tool:SetAttribute("WandHooked", true)
+			tool.Activated:Connect(function()
+				local ray = aimRay()
+				Remotes.WandFire:FireServer(ray.Origin, ray.Direction)
+			end)
+		end
+	end
+	local function hookChar(character: Model)
+		for _, c in character:GetChildren() do
+			hookWand(c)
+		end
+		character.ChildAdded:Connect(hookWand)
+	end
+	if player.Character then
+		hookChar(player.Character)
+	end
+	player.CharacterAdded:Connect(hookChar)
+end
+
+------------------------------------------------------------------------
+-- Prompts in the Frost & Timber style: every ProximityPrompt is set to Custom and drawn here
+-- (a snow card with a wooden key cap, the action, the object, and a hold bar).
+------------------------------------------------------------------------
+
+do
+	local ProximityPromptService = game:GetService("ProximityPromptService")
+	local function custom(d: Instance)
+		if d:IsA("ProximityPrompt") then
+			d.Style = Enum.ProximityPromptStyle.Custom
+		end
+	end
+	for _, d in workspace:GetDescendants() do
+		custom(d)
+	end
+	workspace.DescendantAdded:Connect(custom)
+
+	local PAD_KEYS = { ButtonX = "X", ButtonY = "Y", ButtonA = "A", ButtonB = "B", ButtonL1 = "LB", ButtonR1 = "RB" }
+
+	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
+		if prompt.Style ~= Enum.ProximityPromptStyle.Custom then
+			return
+		end
+		local action, object = prompt.ActionText, prompt.ObjectText
+		-- the key cap already says which key; "Press E" would be wrong on touch and gamepad
+		if string.match(object, "^Press ") then
+			object = ""
+		end
+		local w = math.max(
+			TextService:GetTextSize(action, 24, Enum.Font.FredokaOne, Vector2.new(1000, 50)).X,
+			TextService:GetTextSize(object, 17, Enum.Font.FredokaOne, Vector2.new(1000, 50)).X
+		) + 84
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "Prompt"
+		bb.AlwaysOnTop = true
+		bb.LightInfluence = 0
+		bb.ResetOnSpawn = false
+		bb.Active = true
+		bb.Adornee = prompt.Parent
+		-- shrink with the screen like the HUD does, but stay a comfortable thumb target on phones
+		local k = math.clamp(Parts.deviceScale() * 1.1, 0.72, 1)
+		bb.Size = UDim2.fromOffset((w + 24) * k, 84 * k)
+		bb.SizeOffset = Vector2.new(0, 0.2)
+		-- prompt points sit at knee / waist height; float the card up where the camera sees it
+		local at = prompt.Parent
+		local y = if at and at:IsA("Attachment") then at.WorldPosition.Y elseif at and at:IsA("BasePart") then at.Position.Y else 0
+		bb.StudsOffsetWorldSpace = Vector3.new(0, math.max(0, 5 - y), 0)
+		local card, body = Parts.box(bb, {
+			Size = UDim2.fromOffset(w, 60),
+			Position = UDim2.fromOffset(14 * k, 8 * k),
+		}, { kind = "snow", radius = 14, shadow = 4 })
+		local scale = Parts.new("UIScale", {}, card)
+		local key, keyBody = Parts.box(card, {
+			Size = UDim2.fromOffset(50, 50),
+			Position = UDim2.new(0, -12, 0.5, -2),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Rotation = -5,
+			ZIndex = 3,
+		}, { kind = "wood", radius = 11, shadow = 3 })
+		local keyText = if inputType == Enum.ProximityPromptInputType.Touch
+			then "Tap"
+			elseif inputType == Enum.ProximityPromptInputType.Gamepad then (PAD_KEYS[prompt.GamepadKeyCode.Name] or prompt.GamepadKeyCode.Name)
+			else prompt.KeyboardKeyCode.Name
+		label(keyBody, { Size = UDim2.new(1, -10, 1, -14), Position = UDim2.fromOffset(5, 6), Text = keyText }, { ratio = 0.14 })
+		label(body, {
+			Size = UDim2.new(1, -54, 0, 26),
+			Position = UDim2.fromOffset(46, if object ~= "" then 6 else 16),
+			Text = action,
+			TextColor3 = Theme.Ink,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, { noStroke = true })
+		if object ~= "" then
+			label(body, {
+				Size = UDim2.new(1, -54, 0, 18),
+				Position = UDim2.fromOffset(46, 32),
+				Text = object,
+				TextColor3 = Theme.Soft,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, { noStroke = true })
+		end
+		local fill: Frame? = nil
+		if prompt.HoldDuration > 0 then
+			local track = Parts.new("Frame", {
+				Size = UDim2.new(1, -60, 0, 7),
+				Position = UDim2.new(0, 46, 1, -10),
+				BackgroundColor3 = Color3.fromRGB(226, 211, 193),
+				BorderSizePixel = 0,
+			}, body)
+			Parts.corner(track, 4)
+			fill = Parts.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.Gold, BorderSizePixel = 0 }, track)
+			Parts.corner(fill :: Frame, 4)
+		end
+		if inputType == Enum.ProximityPromptInputType.Touch or prompt.ClickablePrompt then
+			-- on touch the whole card is the button
+			local hit = Parts.new("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 9 }, bb)
+			hit.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+					prompt:InputHoldBegin()
+				end
+			end)
+			hit.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+					prompt:InputHoldEnd()
+				end
+			end)
+		end
+		bb.Parent = player:WaitForChild("PlayerGui")
+		Parts.popIn(scale, k, "")
+
+		local conns: { RBXScriptConnection } = {}
+		table.insert(conns, prompt.PromptButtonHoldBegan:Connect(function()
+			if fill then
+				Parts.tween(fill, prompt.HoldDuration, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Linear)
+			end
+			Parts.tween(key, 0.08, { Rotation = 0 })
+		end))
+		table.insert(conns, prompt.PromptButtonHoldEnded:Connect(function()
+			if fill then
+				Parts.tween(fill, 0.15, { Size = UDim2.fromScale(0, 1) })
+			end
+			Parts.tween(key, 0.2, { Rotation = -5 }, Enum.EasingStyle.Back)
+		end))
+		table.insert(conns, prompt.Triggered:Connect(function()
+			Parts.play("Click")
+			scale.Scale = 0.9 * k
+			Parts.tween(scale, 0.25, { Scale = k }, Enum.EasingStyle.Back)
+		end))
+		prompt.PromptHidden:Once(function()
+			for _, c in conns do
+				c:Disconnect()
+			end
+			local tw = Parts.tween(scale, 0.12, { Scale = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			tw.Completed:Once(function()
+				bb:Destroy()
+			end)
+		end)
 	end)
 end

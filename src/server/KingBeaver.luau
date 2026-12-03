@@ -11,6 +11,9 @@ local Plots = require(script.Parent.Plots)
 local Beavers = require(script.Parent.Beavers)
 local PropMesh = require(script.Parent.PropMesh)
 local Remotes = require(script.Parent.Remotes)
+local Weapons = require(script.Parent.Weapons)
+local Coins = require(script.Parent.Coins)
+local Players = game:GetService("Players")
 
 local KingBeaver = {}
 
@@ -24,6 +27,10 @@ local HAT_SCALE = 2.2
 local HAT_UP = 9.05
 local HAT_FORWARD = 0.9
 local HAT_TILT = math.rad(-12) -- tipped back a little
+-- The mesh is exported at beaver scale 1.35 (build_king.py SCALE); in game he's shrunk to
+-- beaver scale 1.0, just a bit bigger than Dad (0.9). He shrinks about the point where his
+-- paws rest on the desk, so they stay on it (his feet lift a little, hidden behind the desk).
+local KING_SIZE = 1.0 / 1.35
 
 -- The standing King (art/beaver/build_king.py): a static mesh in studs, feet on the ground at
 -- its origin, painted with the beaver's own palette texture.
@@ -144,8 +151,6 @@ function KingBeaver.start()
 		fallback:PivotTo(CFrame.lookAt(at, at + FACING))
 		fallback.Parent = king
 	end
-	king.Parent = folder
-
 	local hat = PropMesh.get("SantaHat")
 	if hat and body then
 		PropMesh.scale(hat, HAT_SCALE)
@@ -156,6 +161,12 @@ function KingBeaver.start()
 	elseif hat then
 		hat:Destroy()
 	end
+	if body then
+		local paws = feet + FACING * KING_BEHIND_DESK + Vector3.new(0, DESK.Y, 0)
+		king.WorldPivot = CFrame.lookAt(paws, paws + FACING)
+		king:ScaleTo(KING_SIZE)
+	end
+	king.Parent = folder
 
 	-- his desk, paws resting on top
 	local deskCf = CFrame.lookAt(deskAt, deskAt + FACING)
@@ -193,9 +204,79 @@ function KingBeaver.start()
 	prompt.Triggered:Connect(function(player)
 		local coins = Plots.sellLog(player)
 		if coins > 0 then
-			Remotes.Banner:FireClient(player, "Sold to the King Beaver!", `+{coins} coins`)
+			Remotes.Banner:FireClient(player, "Sold!", `+{coins} coins`)
 		end
 	end)
+
+	-- The Axe is only sold here. The client shows the King's offer when this prompt is
+	-- triggered (only to elves with a planted tree and no axe) and answers with BuyAxe.
+	local axePrompt = Instance.new("ProximityPrompt")
+	axePrompt.Name = "BuyAxe"
+	axePrompt:SetAttribute("Action", "BuyAxe")
+	axePrompt.ActionText = "Buy an axe"
+	axePrompt.ObjectText = "King Beaver"
+	axePrompt.KeyboardKeyCode = Enum.KeyCode.E
+	axePrompt.HoldDuration = 0
+	axePrompt.MaxActivationDistance = Config.KingBeaverRange
+	axePrompt.RequiresLineOfSight = false
+	axePrompt.Parent = att
+
+	local sellPoint = att.WorldPosition
+	Remotes.BuyAxe.OnServerEvent:Connect(function(player)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root or player:GetAttribute("Role") == "Beaver" or player.Character:GetAttribute("Ragdolled") then
+			return
+		end
+		local d = Vector3.new(root.Position.X - sellPoint.X, 0, root.Position.Z - sellPoint.Z)
+		if d.Magnitude > Config.KingBeaverRange + 6 or Weapons.has(player, "axe") then
+			return
+		end
+		local plot = KingBeaver.plotOf(player)
+		if not plot then
+			return
+		end
+		local def = Weapons.def("Axe")
+		if not Coins.spend(player, def.price) then
+			return
+		end
+		Weapons.giveClub(player, "Axe")
+		-- chevrons on the ground lead to your tree (then, once it's chopped, back here)
+		player:SetAttribute("GuideTarget", Plots.center(plot))
+	end)
+
+	-- The guide follows the log: carrying your chopped tree points you back to the desk,
+	-- and it's done once the log leaves your hands (sold, or dropped by a ragdoll).
+	local function watch(player: Player)
+		local last = player:GetAttribute("Holding") or ""
+		player:GetAttributeChangedSignal("Holding"):Connect(function()
+			local now = player:GetAttribute("Holding") or ""
+			if now == "Log" then
+				player:SetAttribute("GuideTarget", sellPoint)
+			elseif last == "Log" then
+				player:SetAttribute("GuideTarget", nil)
+			end
+			last = now
+		end)
+		player:GetAttributeChangedSignal("Role"):Connect(function()
+			if player:GetAttribute("Role") == "Beaver" then
+				player:SetAttribute("GuideTarget", nil)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+end
+
+-- The plot with this player's planted tree, if any.
+function KingBeaver.plotOf(player: Player): Model?
+	for _, plot in Plots.all() do
+		if plot:GetAttribute("Owner") == player.Name and Plots.treeOn(plot) then
+			return plot
+		end
+	end
+	return nil
 end
 
 return KingBeaver

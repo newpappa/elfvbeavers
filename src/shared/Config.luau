@@ -147,19 +147,21 @@ return {
 	-- bomb (single use), coal (feeds your train), axe (chop your own tree to cash in).
 	-- Every elf always has the Stick: running out is a downgrade, never helplessness.
 	Clubs = {
-		{ id = "Stick", kind = "club", name = "Stick", price = 0, free = true, knockback = 9, range = 8, cooldown = 0.35, length = 3.5, color = Color3.fromRGB(150, 150, 150), blurb = "Never breaks" },
-		{ id = "Club", kind = "club", name = "Club", price = 30, durability = 20, knockback = 14, range = 10, cooldown = 0.45, length = 4.5, color = Color3.fromRGB(110, 110, 110), blurb = "20 bonks" },
-		{ id = "BigClub", kind = "club", name = "Big Club", price = 70, durability = 15, knockback = 22, range = 13, cooldown = 0.7, length = 6.5, color = Color3.fromRGB(70, 70, 70), blurb = "15 big bonks" },
-		{ id = "IceWand", kind = "wand", name = "Ice Wand", price = 45, charges = 5, range = 45, cooldown = 0.6, freeze = 6, length = 3.1, color = Color3.fromRGB(120, 200, 255), blurb = "5 freezes. Bonk to shatter" },
-		{ id = "TimeBomb", kind = "bomb", name = "Time Bomb", price = 35, fuse = 2.5, radius = 14, length = 2.2, color = Color3.fromRGB(40, 40, 40), blurb = "One big boom" },
-		{ id = "Coal", kind = "coal", name = "Coal", price = 25, burn = 50, length = 1.6, color = Color3.fromRGB(30, 30, 30), blurb = "Your train hunts beavers" },
-		{ id = "Axe", kind = "axe", name = "Axe", price = 40, length = 4.2, color = Color3.fromRGB(160, 110, 60), blurb = "Chop your tree to cash in" },
+		{ id = "Stick", kind = "club", rarity = "Common", name = "Stick", price = 0, free = true, knockback = 9, range = 8, cooldown = 0.35, length = 3.5, color = Color3.fromRGB(150, 150, 150) },
+		{ id = "Club", kind = "club", rarity = "Common", name = "Club", price = 30, durability = 20, knockback = 14, range = 10, cooldown = 0.45, length = 4.5, color = Color3.fromRGB(110, 110, 110) },
+		{ id = "BigClub", kind = "club", rarity = "Epic", name = "Big Club", price = 70, durability = 15, knockback = 22, range = 13, cooldown = 0.7, length = 6.5, color = Color3.fromRGB(70, 70, 70) },
+		{ id = "IceWand", kind = "wand", rarity = "Rare", name = "Ice Wand", price = 45, charges = 5, range = 45, cooldown = 0.6, freeze = 6, length = 3.1, color = Color3.fromRGB(120, 200, 255) },
+		{ id = "TimeBomb", kind = "bomb", rarity = "Rare", name = "Time Bomb", price = 35, fuse = 2.5, radius = 14, length = 2.2, color = Color3.fromRGB(40, 40, 40) },
+		{ id = "Coal", kind = "coal", rarity = "Common", name = "Coal", price = 25, burn = 50, length = 1.6, color = Color3.fromRGB(30, 30, 30) },
+		-- the Axe isn't in the shop: only the King Beaver sells it (KingBeaver.luau)
+		{ id = "Axe", kind = "axe", rarity = "Rare", name = "Axe", price = 40, length = 4.2, color = Color3.fromRGB(160, 110, 60) },
 	},
+	-- rarity: the colour of its card in the shop and bag (UI only)
 	Decorations = {
-		{ id = "Bulb", name = "Bulb", price = 10, roundBonus = 5 },
-		{ id = "CandyCane", name = "Candy Cane", price = 40, roundBonus = 15 },
-		{ id = "Garland", name = "Silver Garland", price = 70, roundBonus = 25 },
-		{ id = "Star", name = "Star", price = 120, roundBonus = 40 },
+		{ id = "Bulb", name = "Bulb", rarity = "Common", price = 10, roundBonus = 5 },
+		{ id = "CandyCane", name = "Candy Cane", rarity = "Rare", price = 40, roundBonus = 15 },
+		{ id = "Garland", name = "Silver Garland", rarity = "Epic", price = 70, roundBonus = 25 },
+		{ id = "Star", name = "Star", rarity = "Legendary", price = 120, roundBonus = 40 },
 	},
 	DecorationShopRange = 24, -- decorations can only be bought standing at the shop (you haul them)
 

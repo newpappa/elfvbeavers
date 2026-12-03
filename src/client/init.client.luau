@@ -567,16 +567,18 @@ local function aimPoint(screen: Vector2): Vector3?
 	return hit and hit.Position or nil
 end
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not aimingLaunch or processed then
+	if not aimingLaunch then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	if input.KeyCode == Enum.KeyCode.Escape then
+		setAiming(false) -- Escape always arrives "processed" (Roblox menu), so check it first
+	elseif processed then
+		return
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		local at = aimPoint(Vector2.new(input.Position.X, input.Position.Y))
 		if at then
 			Remotes.LaunchBaby:FireServer(at)
 		end
-		setAiming(false)
-	elseif input.KeyCode == Enum.KeyCode.Escape then
 		setAiming(false)
 	end
 end)
@@ -997,11 +999,14 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		shopScale.Scale = fitShop() -- rotation / window resize
 	end
 end)
-UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.Escape then
+-- Roblox keeps Escape for its own menu (the key arrives already "processed"), so close on
+-- Escape either way, and whenever that menu opens
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Escape then
 		closeShop()
 	end
 end)
+game:GetService("GuiService").MenuOpened:Connect(closeShop)
 Remotes.OpenShop.OnClientEvent:Connect(function(tab)
 	openShop(tab)
 end)
@@ -1438,6 +1443,8 @@ do
 		end
 		panel.Visible = not panel.Visible
 		if panel.Visible then
+			-- just right of the coins / bag column, which grows with the HUD scale and coin count
+			panel.Position = UDim2.new(0, side.AbsolutePosition.X + side.AbsoluteSize.X + 12, 0.4, -40)
 			Parts.popIn(bag.scale, Parts.deviceScale())
 			Parts.stagger(cardScales)
 		else
@@ -1450,14 +1457,14 @@ do
 	end)
 	-- B opens the bag too (not while typing in chat or a text box); Escape closes it
 	game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
-		if processed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.B then
+		if input.KeyCode == Enum.KeyCode.Escape and panel.Visible then
+			panel.Visible = false -- Escape arrives "processed" (Roblox menu), so check it first
+		elseif not processed and input.KeyCode == Enum.KeyCode.B then
 			toggleBag()
-		elseif input.KeyCode == Enum.KeyCode.Escape and panel.Visible then
-			panel.Visible = false
 		end
+	end)
+	game:GetService("GuiService").MenuOpened:Connect(function()
+		panel.Visible = false
 	end)
 	;(bag.close :: any):onClick(function()
 		panel.Visible = false
